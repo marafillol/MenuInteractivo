@@ -105,6 +105,13 @@
     letter-spacing: .8px;
 }
 
+.ventana-usuarios .acciones-encabezado-usuarios {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+}
+
 
 /* =========================================================
    BOTÓN NUEVO USUARIO
@@ -118,7 +125,7 @@
 
     gap: 8px;
 
-    margin-left: auto;
+    margin-left: 0;
     padding: 11px 20px;
 
     background: var(--usuario-azul);
@@ -139,6 +146,16 @@
         0 3px 7px rgba(16, 45, 75, .18);
 
     transition: .25s ease;
+}
+
+.ventana-usuarios .btn-importar-usuarios {
+    background: var(--usuario-papel-claro);
+    color: var(--usuario-azul);
+    border-color: var(--usuario-azul-medio);
+}
+
+.ventana-usuarios .btn-importar-usuarios:hover {
+    background: var(--usuario-papel-oscuro);
 }
 
 
@@ -1004,6 +1021,13 @@ button:not(.btn-nuevo-usuario):hover {
         margin-left: 0;
 
         justify-content: center;
+    }
+
+    .ventana-usuarios .acciones-encabezado-usuarios {
+        width: 100%;
+        margin-left: 0;
+        flex-direction: column;
+        align-items: stretch;
     }
 
 
