@@ -16,6 +16,20 @@ let usuarioEditandoUsuarios = null;
 let usuarioPasswordUsuarios = null;
 let idUsuarioEliminarUsuarios = null;
 
+let modoLocalUsuarios = null;
+
+async function esModoLocalUsuarios() {
+    if (modoLocalUsuarios !== null) return modoLocalUsuarios;
+    if (window.modoAutenticacionActual) {
+        modoLocalUsuarios = window.modoAutenticacionActual === "local";
+        return modoLocalUsuarios;
+    }
+    const respuesta = await fetch("/api/auth/modo");
+    const datos = await respuesta.json();
+    modoLocalUsuarios = datos.modo === "local";
+    return modoLocalUsuarios;
+}
+
 async function importarUsuariosSupabaseLocales() {
     const confirmar = window.confirm(
         "Se copiarán al servidor local los perfiles y roles online. Las contraseñas locales actuales se conservan. ¿Continuar?"
@@ -88,6 +102,8 @@ async function cargarUsuarios() {
 
         tabla.replaceChildren();
 
+        const modoLocal = await esModoLocalUsuarios();
+
         datos.forEach(usuario => {
             const fila = document.createElement("tr");
             fila.className = usuario.activo ? "" : "usuario-inactivo";
@@ -106,7 +122,10 @@ async function cargarUsuarios() {
             const celdaAcciones = document.createElement("td");
             const acciones = [
                 ["Editar", () => editarUsuarioUsuarios(usuario.id_usuario)],
-                ["Cambiar contraseña", () => abrirCambioPasswordUsuarios(usuario.id_usuario)],
+                [
+                    modoLocal ? "Habilitar acceso sin Internet" : "Cambiar contraseña",
+                    () => abrirCambioPasswordUsuarios(usuario.id_usuario)
+                ],
                 ["Eliminar", () => abrirModalEliminarUsuarios(usuario.id_usuario, usuario.nombre)]
             ];
 
@@ -674,6 +693,22 @@ function abrirCambioPasswordUsuarios(id) {
     if (modal) {
         modal.style.display = "flex";
     }
+
+    esModoLocalUsuarios().then((modoLocal) => {
+        const titulo = document.getElementById("tituloPasswordUsuarios");
+        const ayuda = document.getElementById("ayudaPasswordUsuarios");
+        const etiqueta = document.getElementById("etiquetaPasswordUsuarios");
+
+        if (modoLocal) {
+            if (titulo) titulo.textContent = "Habilitar acceso sin Internet";
+            if (ayuda) ayuda.textContent = "Esta clave se usa solo en el servidor local cuando no hay conexión. No cambia la contraseña de Supabase.";
+            if (etiqueta) etiqueta.textContent = "Contraseña local";
+        } else {
+            if (titulo) titulo.textContent = "Cambiar contraseña";
+            if (ayuda) ayuda.textContent = "";
+            if (etiqueta) etiqueta.textContent = "Nueva contraseña";
+        }
+    });
 }
 
 

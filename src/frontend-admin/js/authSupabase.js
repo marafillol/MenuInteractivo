@@ -10,6 +10,7 @@ window.supabaseAuthReady = (async () => {
 
     try {
         const configuracion = await obtenerConfiguracionAutenticacion();
+        window.modoAutenticacionActual = configuracion.modo;
         let cliente = null;
         let token = null;
         if (configuracion.modo === "local") {
