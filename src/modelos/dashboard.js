@@ -13,15 +13,15 @@ const obtenerResumen = ()=>{
 
         SELECT
 
-        (SELECT COUNT(*) FROM menu) AS menus,
+        (SELECT COUNT(*) FROM menu WHERE sync_deleted_at IS NULL) AS menus,
 
-        (SELECT COUNT(*) FROM ficha) AS fichas,
+        (SELECT COUNT(*) FROM ficha WHERE sync_deleted_at IS NULL) AS fichas,
 
-        (SELECT COUNT(*) FROM plantilla) AS plantillas,
+        (SELECT COUNT(*) FROM plantilla WHERE sync_deleted_at IS NULL) AS plantillas,
 
-        (SELECT COUNT(*) FROM etiqueta) AS etiquetas,
+        (SELECT COUNT(*) FROM etiqueta WHERE sync_deleted_at IS NULL) AS etiquetas,
 
-        (SELECT COUNT(*) FROM multimedia) AS multimedia
+        (SELECT COUNT(*) FROM multimedia WHERE sync_deleted_at IS NULL) AS multimedia
 
         `;
 
@@ -62,6 +62,7 @@ const ultimasFichas = ()=>{
                 creado
 
             FROM ficha
+            WHERE sync_deleted_at IS NULL
 
             ORDER BY creado DESC
 
@@ -111,6 +112,7 @@ const ultimosMenus = ()=>{
                 actualizado
 
             FROM menu
+            WHERE sync_deleted_at IS NULL
 
             ORDER BY actualizado DESC
 
@@ -159,6 +161,7 @@ const multimediaPorTipo = ()=>{
                 COUNT(*) cantidad
 
             FROM multimedia
+            WHERE sync_deleted_at IS NULL
 
             GROUP BY tipo_multi
 
@@ -208,6 +211,9 @@ const fichasPorMenu = ()=>{
 
             LEFT JOIN ficha
             ON ficha.id_menu = menu.id_menu
+            AND ficha.sync_deleted_at IS NULL
+
+            WHERE menu.sync_deleted_at IS NULL
 
             GROUP BY menu.id_menu
 
@@ -284,6 +290,7 @@ const estadoContenido = ()=>{
             ) AS no_visibles
 
         FROM menu
+        WHERE sync_deleted_at IS NULL
 
 
         UNION ALL
@@ -314,6 +321,7 @@ const estadoContenido = ()=>{
             )
 
         FROM ficha
+        WHERE sync_deleted_at IS NULL
 
 
         UNION ALL
@@ -344,6 +352,7 @@ const estadoContenido = ()=>{
             )
 
         FROM etiqueta
+        WHERE sync_deleted_at IS NULL
 
 
         UNION ALL
@@ -374,6 +383,7 @@ const estadoContenido = ()=>{
             )
 
         FROM multimedia
+        WHERE sync_deleted_at IS NULL
 
         `;
 
@@ -440,6 +450,7 @@ const contenidoOculto = ()=>{
                     FROM menu
 
                     WHERE visible = 0
+                        AND sync_deleted_at IS NULL
 
                     ORDER BY nombre ASC
 
@@ -484,6 +495,7 @@ const contenidoOculto = ()=>{
                     FROM ficha
 
                     WHERE visible = 0
+                        AND sync_deleted_at IS NULL
 
                     ORDER BY titulo ASC
 
@@ -528,6 +540,7 @@ const contenidoOculto = ()=>{
                     FROM etiqueta
 
                     WHERE activo = 0
+                        AND sync_deleted_at IS NULL
 
                     ORDER BY nombre ASC
 
@@ -579,6 +592,7 @@ const contenidoOculto = ()=>{
                     FROM multimedia
 
                     WHERE activo = 0
+                        AND sync_deleted_at IS NULL
 
                     ORDER BY id_multi DESC
 

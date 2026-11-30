@@ -574,6 +574,14 @@ async function sincronizarUnaVez() {
     await limpiarDescargasNoAplicadas(archivosNuevos, idsEnConflicto);
     const multimediaHuerfanaEliminada = await limpiarMultimediaHuerfana();
 
+    // La visita pública se sirve desde memoria. Al recibir altas, ediciones o
+    // borrados remotos se actualiza antes del siguiente pedido del visitante.
+    if (eventosEntrantes.length) {
+        await require("../cachePublica").actualizarCachePublica([
+            "fichas", "menus", "etiquetas"
+        ]);
+    }
+
     return {
         estado: "sincronizado",
         enviados: datos.acknowledged.length,

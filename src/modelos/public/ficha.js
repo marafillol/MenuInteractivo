@@ -37,6 +37,8 @@ const obtenerTodas = () => {
 
                 ficha.visible = 1
                 AND menu.visible = 1
+                AND ficha.sync_deleted_at IS NULL
+                AND menu.sync_deleted_at IS NULL
 
             ORDER BY ficha.titulo
             `,
@@ -99,6 +101,8 @@ const obtenerTodasConDetalle = async () => {
             ON menu.id_plantilla = plantilla.id_plantilla
         WHERE ficha.visible = 1
             AND menu.visible = 1
+            AND ficha.sync_deleted_at IS NULL
+            AND menu.sync_deleted_at IS NULL
         ORDER BY ficha.titulo
     `);
 
@@ -122,6 +126,10 @@ const obtenerTodasConDetalle = async () => {
         WHERE etiqueta.activo = 1
             AND ficha.visible = 1
             AND menu.visible = 1
+            AND ficha_etiqueta.sync_deleted_at IS NULL
+            AND etiqueta.sync_deleted_at IS NULL
+            AND ficha.sync_deleted_at IS NULL
+            AND menu.sync_deleted_at IS NULL
         ORDER BY etiqueta.nombre
     `);
 
@@ -144,6 +152,11 @@ const obtenerTodasConDetalle = async () => {
             AND menu_origen.visible = 1
             AND destino.visible = 1
             AND menu_destino.visible = 1
+            AND relacion_ficha.sync_deleted_at IS NULL
+            AND origen.sync_deleted_at IS NULL
+            AND destino.sync_deleted_at IS NULL
+            AND menu_origen.sync_deleted_at IS NULL
+            AND menu_destino.sync_deleted_at IS NULL
     `);
 
 
@@ -162,6 +175,9 @@ const obtenerTodasConDetalle = async () => {
         WHERE multimedia.activo = 1
             AND ficha.visible = 1
             AND menu.visible = 1
+            AND multimedia.sync_deleted_at IS NULL
+            AND ficha.sync_deleted_at IS NULL
+            AND menu.sync_deleted_at IS NULL
         ORDER BY multimedia.id_multi
     `);
 
@@ -271,6 +287,8 @@ const obtenerPorMenu = (id_menu)=>{
                 AND ficha.visible = 1
 
                 AND menu.visible = 1
+                AND ficha.sync_deleted_at IS NULL
+                AND menu.sync_deleted_at IS NULL
 
             ORDER BY ficha.titulo
             `,
