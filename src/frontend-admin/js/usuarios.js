@@ -16,6 +16,29 @@ let usuarioEditandoUsuarios = null;
 let usuarioPasswordUsuarios = null;
 let idUsuarioEliminarUsuarios = null;
 
+async function importarUsuariosSupabaseLocales() {
+    const confirmar = window.confirm(
+        "Se copiarán al servidor local los perfiles y roles online. Las contraseñas locales actuales se conservan. ¿Continuar?"
+    );
+    if (!confirmar) return;
+
+    try {
+        const respuesta = await window.fetchProtegido("/api/usuarios/importar-supabase", {
+            method: "POST"
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.error || "No se pudieron preparar los usuarios.");
+
+        await cargarUsuarios();
+        mostrarMensajeUsuarios(
+            "Acceso local preparado",
+            `${datos.total} perfiles revisados. Se crearon ${datos.creados} y se actualizaron ${datos.actualizados}. Ahora asigná una contraseña local a cada cuenta desde esta lista.`
+        );
+    } catch (error) {
+        mostrarMensajeUsuarios("No se pudo preparar el acceso local", error.message);
+    }
+}
+
 
 /* =========================================================
    CARGAR USUARIOS

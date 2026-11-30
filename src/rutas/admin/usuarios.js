@@ -11,8 +11,8 @@ require("../../controladores/usuarios");
 // AUTENTICACIÓN SUPABASE
 // =======================================
 
-const autenticarSupabase =
-require("../../middleware/autenticarSupabase");
+const autenticarUsuario =
+require("../../middleware/autenticarUsuario");
 
 
 const verificarRol =
@@ -22,14 +22,14 @@ require("../../middleware/verificarRol");
 
 router.get(
     "/me",
-    autenticarSupabase,
+    autenticarUsuario,
     usuarioControlador.obtenerMiUsuario
 );
 
 
 router.get(
     "/",
-    autenticarSupabase,
+    autenticarUsuario,
     verificarRol("admin"),
     usuarioControlador.obtenerUsuarios
 );
@@ -37,14 +37,14 @@ router.get(
 
 router.post(
     "/",
-    autenticarSupabase,
+    autenticarUsuario,
     verificarRol("admin"),
     usuarioControlador.crearUsuario
 );
 
 router.put(
     "/:id/password",
-    autenticarSupabase,
+    autenticarUsuario,
     verificarRol("admin"),
     usuarioControlador.cambiarPassword
 );
@@ -52,7 +52,7 @@ router.put(
 
 router.put(
     "/:id",
-    autenticarSupabase,
+    autenticarUsuario,
     verificarRol("admin"),
     usuarioControlador.actualizarUsuario
 );
@@ -60,9 +60,16 @@ router.put(
 
 router.delete(
     "/:id",
-    autenticarSupabase,
+    autenticarUsuario,
     verificarRol("admin"),
     usuarioControlador.eliminarUsuario
+);
+
+router.post(
+    "/importar-supabase",
+    autenticarUsuario,
+    verificarRol("admin"),
+    usuarioControlador.importarPerfilesSupabase
 );
 
 

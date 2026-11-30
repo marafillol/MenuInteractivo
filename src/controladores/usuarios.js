@@ -7,6 +7,7 @@ const {
 } = require("../config/supabaseAuth");
 const { esModoLocal } = require("../config/modoServidor");
 const { hashearPassword } = require("../servicios/autenticacionLocal");
+const { Pool } = require("pg");
 
 const exigirClienteAuth = () => {
     if (!estaSupabaseAuthConfigurado) {
@@ -360,6 +361,74 @@ const cambiarPassword = async (req, res) => {
     }
 };
 
+// Copia únicamente perfiles y roles al servidor local. Las contraseñas de
+// Supabase no se pueden ni se deben leer: se definen localmente después.
+const importarPerfilesSupabase = async (req, res) => {
+    if (!esModoLocal) {
+        return res.status(409).json({
+            error: "Esta acción se realiza desde el servidor local."
+        });
+    }
+
+    if (!process.env.DATABASE_URL) {
+        return res.status(503).json({
+            error: "Falta configurar DATABASE_URL para consultar los perfiles online."
+        });
+    }
+
+    const pool = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false }
+    });
+
+    try {
+        const { rows } = await pool.query(`
+            SELECT nombre, email, rol, activo
+            FROM usuario
+            ORDER BY email
+        `);
+        let creados = 0;
+        let actualizados = 0;
+
+        for (const remoto of rows) {
+            const email = String(remoto.email || "").trim().toLowerCase();
+            if (!email) continue;
+
+            const local = await Usuario.obtenerPorEmail(email);
+            const datos = {
+                nombre: String(remoto.nombre || email).trim(),
+                email,
+                rol: ["admin", "editor", "consulta"].includes(remoto.rol) ? remoto.rol : "consulta",
+                activo: Number(remoto.activo) === 0 ? 0 : 1
+            };
+
+            if (local) {
+                // actualizarUsuario no modifica password_hash, por eso conserva
+                // cualquier contraseña local que la persona ya haya definido.
+                await Usuario.actualizarUsuario(local.id_usuario, datos);
+                actualizados += 1;
+            } else {
+                await Usuario.crearUsuarioLocal({ ...datos, password_hash: null });
+                creados += 1;
+            }
+        }
+
+        return res.json({
+            mensaje: "Perfiles online preparados para el acceso local.",
+            creados,
+            actualizados,
+            total: rows.length
+        });
+    } catch (error) {
+        console.error("No se pudieron importar perfiles de Supabase; código=", error.code || "sin_codigo");
+        return res.status(502).json({
+            error: "No se pudieron consultar los perfiles online. Verificá la conexión a Internet e intentá nuevamente."
+        });
+    } finally {
+        await pool.end();
+    }
+};
+
 // =======================================================
 // EXPORTAR
 // =======================================================
@@ -378,6 +447,8 @@ module.exports = {
 
     eliminarUsuario,
 
-    cambiarPassword
+    cambiarPassword,
+
+    importarPerfilesSupabase
 
 };
