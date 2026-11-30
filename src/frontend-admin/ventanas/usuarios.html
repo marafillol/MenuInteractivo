@@ -10,23 +10,13 @@
             Gestión de Usuarios
         </h2>
 
-        <div class="acciones-encabezado-usuarios">
-            <button
-                    type="button"
-                    class="btn-nuevo-usuario btn-importar-usuarios"
-                    onclick="importarUsuariosSupabaseLocales()"
-            >
-                Preparar acceso local
-            </button>
-
-            <button
-                    type="button"
-                    class="btn-nuevo-usuario"
-                    onclick="abrirModalUsuarioUsuarios()"
-            >
-                + Nuevo Usuario
-            </button>
-        </div>
+        <button
+                type="button"
+                class="btn-nuevo-usuario"
+                onclick="abrirModalUsuarioUsuarios()"
+        >
+            + Nuevo Usuario
+        </button>
 
     </div>
 
@@ -194,14 +184,12 @@
 
     <div class="contenido-modal-usuarios">
 
-        <h2 id="tituloPasswordUsuarios">
+        <h2>
             Cambiar contraseña
         </h2>
 
-        <p id="ayudaPasswordUsuarios"></p>
 
-
-        <label id="etiquetaPasswordUsuarios" for="nuevaPassword">
+        <label for="nuevaPassword">
             Nueva contraseña
         </label>
 
