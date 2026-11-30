@@ -314,6 +314,163 @@ async function aplicarEventosEntrantes(eventos, cursor) {
     });
 }
 
+const MIME_IMAGENES = Object.freeze({
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".avif": "image/avif"
+});
+
+async function prepararImagenFichaSaliente(evento, url, secreto) {
+    if (evento.entidad !== "ficha" || evento.operacion === "DELETE") {
+        return evento;
+    }
+
+    const payload = obtenerPayload(evento);
+    const imagen = String(payload.imagen || "").trim();
+
+    if (!imagen) return evento;
+
+    // Las imágenes que ya tienen URL pública no necesitan transferirse.
+    if (/^https?:\/\//i.test(imagen)) {
+        let urlImagen;
+        try {
+            urlImagen = new URL(imagen);
+        } catch {
+            throw new Error("La URL de imagen de la ficha no es válida.");
+        }
+
+        if (!["http:", "https:"].includes(urlImagen.protocol)) {
+            throw new Error("El protocolo de la imagen de la ficha no es válido.");
+        }
+
+        return evento;
+    }
+
+    if (/^[a-z][a-z0-9+.-]*:/i.test(imagen) || imagen.startsWith("/")) {
+        throw new Error("La imagen de la ficha tiene una ruta absoluta no permitida.");
+    }
+
+    // Normalizar separadores de Windows sin modificar la ruta almacenada.
+    const rutaNormalizada = imagen.replace(/\\/g, "/");
+    const segmentos = rutaNormalizada.split("/");
+
+    // Solo se transfieren imágenes nuevas de la carpeta habitual de fichas.
+    if (
+        segmentos.length < 3 ||
+        segmentos[0] !== "imagenes" ||
+        segmentos[1] !== "fichas" ||
+        segmentos.some(segmento => !segmento || segmento === "." || segmento === "..")
+    ) {
+        throw new Error(
+            `No se puede transferir automáticamente esta ruta de imagen: ${imagen}`
+        );
+    }
+
+    if (
+        !UUID_RE.test(String(evento.sync_id || "")) ||
+        !Number.isSafeInteger(Number(evento.version_resultado)) ||
+        Number(evento.version_resultado) < 1
+    ) {
+        throw new Error("La identidad o versión de la ficha no es válida para transferir su imagen.");
+    }
+
+    const extension = path.posix.extname(rutaNormalizada).toLowerCase();
+    const mimeType = MIME_IMAGENES[extension];
+
+    if (!mimeType) {
+        throw new Error(`Formato de imagen no admitido para sincronización: ${extension || "(sin extensión)"}`);
+    }
+
+    const raizProyecto = obtenerRaizDatos();
+    const carpetaFichas = path.resolve(raizProyecto, "imagenes", "fichas");
+    const rutaAbsoluta = path.resolve(raizProyecto, ...segmentos);
+
+    // Primera comprobación: la ruta resuelta debe permanecer dentro de fichas.
+    const relativa = path.relative(carpetaFichas, rutaAbsoluta);
+
+    if (
+        !relativa ||
+        relativa === ".." ||
+        relativa.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativa)
+    ) {
+        throw new Error("La ruta de imagen intenta salir de la carpeta de fichas.");
+    }
+
+    // Segunda comprobación: también se controla la ubicación real,
+    // para impedir escapes mediante enlaces simbólicos.
+    const carpetaReal = await fs.promises.realpath(carpetaFichas);
+    const archivoReal = await fs.promises.realpath(rutaAbsoluta);
+    const relativaReal = path.relative(carpetaReal, archivoReal);
+
+    if (
+        !relativaReal ||
+        relativaReal === ".." ||
+        relativaReal.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativaReal)
+    ) {
+        throw new Error("La imagen no pertenece físicamente a la carpeta de fichas.");
+    }
+
+    const informacion = await fs.promises.stat(archivoReal);
+
+    if (!informacion.isFile()) {
+        throw new Error("La ruta de imagen no corresponde a un archivo.");
+    }
+
+    const contenido = await fs.promises.readFile(archivoReal);
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    // Clave determinista: un archivo diferente por ficha y versión.
+    const storageKey =
+        `fichas/${evento.sync_id}/v${evento.version_resultado}${extension}`;
+    const formulario = new FormData();
+    formulario.append("storage_key", storageKey);
+    formulario.append("checksum_sha256", checksum);
+    formulario.append("mime_type", mimeType);
+    formulario.append(
+        "file",
+        new Blob([contenido], { type: mimeType }),
+        path.posix.basename(rutaNormalizada)
+    );
+
+    const endpoint = url.replace(/\/exchange\/?$/i, "/media/upload");
+
+    const respuesta = await fetch(endpoint, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secreto}` },
+        body: formulario,
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(`No se pudo transferir la imagen de la ficha (HTTP ${respuesta.status}).`);
+    }
+
+    const resultado = await respuesta.json();
+
+    if (
+        typeof resultado.public_url !== "string" ||
+        !/^https?:\/\//i.test(resultado.public_url)
+    ) {
+        throw new Error("El servidor no devolvió una URL pública válida para la imagen.");
+    }
+
+    return {
+        ...evento,
+        payload_json: {
+            ...payload,
+            imagen: resultado.public_url
+        }
+    };
+}
+
 async function sincronizarUnaVez() {
     if (!esModoLocal) throw new Error("El cliente de sincronización solo se ejecuta desde SQLite local.");
     const url = obtenerUrlIntercambio();
@@ -338,8 +495,20 @@ async function sincronizarUnaVez() {
         Object.keys(ENTIDADES)
     );
 
+    const eventosParaEnviar = [];
+
     for (const evento of pendientes) {
-        await subirMultimediaPendiente(parsearPayload(evento), url, secreto);
+        let eventoPreparado = parsearPayload(evento);
+
+        await subirMultimediaPendiente(eventoPreparado, url, secreto);
+
+        eventoPreparado = await prepararImagenFichaSaliente(
+            eventoPreparado,
+            url,
+            secreto
+        );
+
+        eventosParaEnviar.push(eventoPreparado);
     }
 
     const respuesta = await fetch(url, {
@@ -351,7 +520,7 @@ async function sincronizarUnaVez() {
         body: JSON.stringify({
             device_id: deviceId,
             cursor,
-            events: pendientes.map(parsearPayload)
+            events: eventosParaEnviar
         }),
         signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(20000) : undefined
     });
@@ -361,7 +530,8 @@ async function sincronizarUnaVez() {
     const datos = await respuesta.json();
     if (!Array.isArray(datos.acknowledged) || !Array.isArray(datos.rejected) ||
         !Array.isArray(datos.events) ||
-        !Number.isSafeInteger(Number(datos.next_cursor))) {
+        !Number.isSafeInteger(Number(datos.next_cursor)) ||
+        Number(datos.next_cursor) < cursor) {
         throw new Error("La respuesta del servidor de sincronización está incompleta.");
     }
 
@@ -375,7 +545,7 @@ async function sincronizarUnaVez() {
         throw new Error("El servidor confirmó eventos que no corresponden al lote enviado.");
     }
 
-    await persistirConflictosRemotos(datos.rejected || [], pendientes);
+    await persistirConflictosRemotos(datos.rejected || [], eventosParaEnviar);
     await guardarConfirmaciones(datos.acknowledged);
     const idsEnConflictoRemotos = datos.rejected
         .filter(item => item?.estado === "conflicto")

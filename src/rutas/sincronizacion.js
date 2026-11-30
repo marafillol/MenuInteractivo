@@ -4,7 +4,6 @@ const { createHash } = require("node:crypto");
 const { esModoSupabase } = require("../config/modoServidor");
 const db = require("../database");
 const { secretoValido, ENTIDADES, procesarLote } = require("../servicios/sincronizacion/protocolo");
-const { obtenerIdDispositivo } = require("../servicios/sincronizacion/dispositivo");
 const { estaPreparado } = require("../servicios/sincronizacion/esquema");
 
 const router = express.Router();
@@ -23,7 +22,8 @@ function credencialValida(req) {
 }
 
 function storageKeyValida(storageKey) {
-    if (typeof storageKey !== "string" || !storageKey.startsWith("multimedia/")) return false;
+    if (typeof storageKey !== "string" ||
+        !(storageKey.startsWith("multimedia/") || storageKey.startsWith("fichas/"))) return false;
     const segmentos = storageKey.split("/");
     return segmentos.length >= 3 && segmentos.every((segmento) =>
         /^[a-zA-Z0-9._-]+$/.test(segmento) && segmento !== "." && segmento !== ".."
@@ -104,7 +104,7 @@ router.post("/exchange", async (req, res) => {
     }
 
     try {
-        const dispositivo = await obtenerIdDispositivo();
+
         const almacenamiento = require("../config/almacenamientoSupabase");
         const eventosPreparados = await Promise.all(eventos.map(async (evento) => {
             if (evento.entidad !== "multimedia" || evento.operacion === "DELETE") return evento;
@@ -138,23 +138,29 @@ router.post("/exchange", async (req, res) => {
                 `SELECT id_evento, evento_id, origen_device_id, entidad, operacion,
                         sync_id, version_base, version_resultado, payload_json, creado
                  FROM sync_eventos
-                 WHERE id_evento > $1 AND origen_device_id <> $${entidades.length + 2}
+                 WHERE id_evento > $1
                    AND entidad IN (${placeholders})
-                 ORDER BY id_evento ASC LIMIT 200`,
-                [cursor, ...entidades, deviceId]
+                 ORDER BY id_evento ASC
+                 LIMIT 200`,
+                [cursor, ...entidades]
             );
+
             const nextCursor = pagina.rows.length
                 ? Number(pagina.rows[pagina.rows.length - 1].id_evento)
                 : cursor;
+
+            const eventosSalientes = pagina.rows.filter(
+                evento => evento.origen_device_id !== deviceId
+            );
             await consultar(
                 "UPDATE sync_dispositivos SET cursor_ultimo = GREATEST(cursor_ultimo, ?), ultimo_contacto = CURRENT_TIMESTAMP WHERE device_id = ?",
                 [nextCursor, deviceId]
             );
             return {
-                device_id: dispositivo,
+                device_id: deviceId,
                 acknowledged: lote.confirmados,
                 rejected: lote.rechazados,
-                events: pagina.rows,
+                events: eventosSalientes,
                 next_cursor: nextCursor
             };
         });

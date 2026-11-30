@@ -56,7 +56,8 @@ const subirArchivo = async (archivo, carpeta) => {
 };
 
 const validarStorageKey = (storageKey) => {
-    if (typeof storageKey !== "string" || !storageKey.startsWith("multimedia/")) {
+    if (typeof storageKey !== "string" ||
+        !(storageKey.startsWith("multimedia/") || storageKey.startsWith("fichas/"))) {
         throw new Error("La clave de almacenamiento no es válida.");
     }
     const segmentos = storageKey.split("/");
@@ -74,21 +75,69 @@ const obtenerUrlPublica = (storageKey) => {
     return supabase.storage.from(bucket).getPublicUrl(storageKey).data.publicUrl;
 };
 
+
 const subirArchivoSincronizado = async (storageKey, contenido, mimeType, checksumEsperado) => {
     validarStorageKey(storageKey);
-    if (!supabase) throw new Error("El almacenamiento remoto no está configurado.");
-    const buffer = Buffer.isBuffer(contenido) ? contenido : Buffer.from(contenido);
-    const checksum = createHash("sha256").update(buffer).digest("hex");
-    if (checksum !== checksumEsperado) {
-        throw new Error("El checksum del archivo no coincide con el manifiesto de sincronización.");
+
+    if (!supabase) {
+        throw new Error("El almacenamiento remoto no está configurado.");
     }
-    const { error } = await supabase.storage.from(bucket).upload(storageKey, buffer, {
-        contentType: mimeType || "application/octet-stream",
-        upsert: true
-    });
-    if (error) throw new Error("No se pudo guardar el archivo sincronizado en Storage.");
+
+    const buffer = Buffer.isBuffer(contenido)
+        ? contenido
+        : Buffer.from(contenido);
+
+    const checksum = createHash("sha256")
+        .update(buffer)
+        .digest("hex");
+
+    const checksumNormalizado = String(checksumEsperado || "").toLowerCase();
+
+    if (!/^[a-f0-9]{64}$/.test(checksumNormalizado) ||
+        checksum !== checksumNormalizado) {
+        throw new Error(
+            "El checksum del archivo no coincide con el manifiesto de sincronización."
+        );
+    }
+
+    // Nunca reemplazar un objeto que ya exista en Supabase.
+    const { error } = await supabase.storage
+        .from(bucket)
+        .upload(storageKey, buffer, {
+            contentType: mimeType || "application/octet-stream",
+            upsert: false
+        });
+
+    if (error) {
+        // Puede tratarse de un reintento legítimo:
+        // comprobamos si el objeto existente contiene exactamente los mismos bytes.
+        let archivoExistente;
+
+        try {
+            archivoExistente = await descargarArchivoSincronizado(storageKey);
+        } catch {
+            throw new Error(
+                "No se pudo guardar el archivo sincronizado en Storage."
+            );
+        }
+
+        const checksumExistente = createHash("sha256")
+            .update(archivoExistente)
+            .digest("hex");
+
+        if (checksumExistente !== checksumNormalizado) {
+            throw new Error(
+                "Ya existe un archivo con esa clave de almacenamiento y su contenido es diferente. Se rechazó el reemplazo."
+            );
+        }
+
+        // El archivo ya existía y su contenido coincide: reintento idempotente.
+        return obtenerUrlPublica(storageKey);
+    }
+
     return obtenerUrlPublica(storageKey);
 };
+
 
 const descargarArchivoSincronizado = async (storageKey) => {
     validarStorageKey(storageKey);
@@ -110,15 +159,42 @@ const eliminarArchivo = async (rutaPublica) => {
         const rutaRelativa = String(rutaPublica)
             .replace(/^\/+/, "")
             .replace(/\\/g, "/");
+
         const rutaAbsoluta = path.resolve(raizProyecto, rutaRelativa);
         const directorioImagenes = path.join(raizProyecto, "imagenes");
 
-        if (!rutaAbsoluta.startsWith(directorioImagenes + path.sep) || !fs.existsSync(rutaAbsoluta)) {
+        const relativa = path.relative(directorioImagenes, rutaAbsoluta);
+
+        if (
+            !relativa ||
+            relativa.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relativa)
+        ) {
             return false;
         }
 
-        await fs.promises.unlink(rutaAbsoluta);
-        return true;
+        try {
+            const directorioReal = await fs.promises.realpath(directorioImagenes);
+            const archivoReal = await fs.promises.realpath(rutaAbsoluta);
+            const relativaReal = path.relative(directorioReal, archivoReal);
+
+            if (
+                !relativaReal ||
+                relativaReal.startsWith(`..${path.sep}`) ||
+                path.isAbsolute(relativaReal)
+            ) {
+                return false;
+            }
+
+            await fs.promises.unlink(rutaAbsoluta);
+            return true;
+        } catch (error) {
+            if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+                return false;
+            }
+
+            throw error;
+        }
     }
 
     let url;

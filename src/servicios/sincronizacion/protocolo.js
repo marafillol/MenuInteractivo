@@ -69,6 +69,49 @@ function normalizarPayload(valor) {
     return {};
 }
 
+function parsearPayloadEstricto(valor) {
+    let payload = valor;
+
+    if (typeof payload === "string") {
+        try {
+            payload = JSON.parse(payload);
+        } catch {
+            throw new Error("El payload del evento no contiene JSON válido.");
+        }
+    }
+
+    if (
+        !payload ||
+        typeof payload !== "object" ||
+        Array.isArray(payload)
+    ) {
+        throw new Error("El payload del evento debe ser un objeto JSON.");
+    }
+
+    return payload;
+}
+
+function ordenarObjeto(valor) {
+    if (Array.isArray(valor)) {
+        return valor.map(ordenarObjeto);
+    }
+
+    if (valor && typeof valor === "object") {
+        return Object.fromEntries(
+            Object.keys(valor)
+                .sort()
+                .map(clave => [clave, ordenarObjeto(valor[clave])])
+        );
+    }
+
+    return valor;
+}
+
+function payloadsIguales(a, b) {
+    return JSON.stringify(ordenarObjeto(parsearPayloadEstricto(a))) ===
+        JSON.stringify(ordenarObjeto(parsearPayloadEstricto(b)));
+}
+
 async function buscarIdPadre(consultar, padre, syncId) {
     if (typeof syncId !== "string" || !syncId) {
         throw new Error("El evento no contiene la identidad compartida de una referencia.");
@@ -113,12 +156,19 @@ async function registrarConflicto(consultar, evento, actual, payload) {
     return { estado: "conflicto", conflicto_id: conflictoId };
 }
 
+
 async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = {}) {
     const definicion = ENTIDADES[evento.entidad];
+
     if (!definicion) {
-        return { estado: "no_soportado", motivo: "Entidad todavía no habilitada para el protocolo." };
+        return {
+            estado: "no_soportado",
+            motivo: "Entidad todavía no habilitada para el protocolo."
+        };
     }
-    if (!["INSERT", "UPDATE", "DELETE"].includes(evento.operacion) ||
+
+    if (
+        !["INSERT", "UPDATE", "DELETE"].includes(evento.operacion) ||
         !UUID_RE.test(String(evento.evento_id || "")) ||
         !UUID_RE.test(String(evento.origen_device_id || "")) ||
         !UUID_RE.test(String(evento.sync_id || "")) ||
@@ -126,104 +176,337 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
         Number(evento.version_resultado) < 1 ||
         !Number.isSafeInteger(Number(evento.version_base ?? 0)) ||
         Number(evento.version_base ?? 0) < 0 ||
-        Number(evento.version_resultado) !== Number(evento.version_base ?? 0) + 1) {
+        Number(evento.version_resultado) !== Number(evento.version_base ?? 0) + 1
+    ) {
         throw new Error("Sobre de sincronización inválido.");
     }
 
-    const repetido = await consultar(
-        "SELECT evento_id FROM sync_eventos WHERE evento_id = ?",
-        [evento.evento_id]
-    );
-    if (repetido.rows.length) return { estado: "duplicado" };
+    // Primero reclamamos el evento.
+    // La restricción UNIQUE(evento_id) impide procesarlo dos veces.
+    // Esta inserción está dentro del SAVEPOINT y de la transacción.
+    if (registrarRecepcion) {
+        const reclamado = await guardarEventoRecibido(consultar, evento);
 
-    const payload = normalizarPayload(evento.payload_json ?? evento.payload);
+        if (!reclamado) {
+            return { estado: "duplicado" };
+        }
+    }
+
+    const payload = normalizarPayload(
+        evento.payload_json ?? evento.payload
+    );
+
     const tabla = definicion.tabla;
+    const versionBase = Number(evento.version_base ?? 0);
+    const versionNueva = Number(evento.version_resultado);
+
     const existenteResultado = await consultar(
         `SELECT * FROM ${tabla} WHERE sync_id = ?`,
         [evento.sync_id]
     );
-    const actual = existenteResultado.rows[0] || null;
-    const versionActual = actual ? Number(actual.sync_version || 1) : 0;
-    const versionBase = Number(evento.version_base || 0);
-    const versionNueva = Number(evento.version_resultado);
 
-    // Solo el mismo evento_id demuestra que un reintento ya fue recibido.
-    // Eventos distintos que intentan escribir una versión ya ocupada son conflicto.
+    const actual = existenteResultado.rows[0] || null;
+    const versionActual = actual
+        ? Number(actual.sync_version || 1)
+        : 0;
+
     if (versionActual !== versionBase) {
         return registrarConflicto(consultar, evento, actual, payload);
     }
 
     if (evento.operacion === "DELETE") {
-        if (!actual) return registrarConflicto(consultar, evento, null, payload);
-        const eliminadoEn = payload.deleted_at || new Date().toISOString();
-        await consultar(
-            `UPDATE ${tabla} SET sync_deleted_at = ?, sync_version = ?${tabla === "plantilla" || tabla === "etiqueta" || tabla === "multimedia" ? ", activo = 0" : ""} WHERE sync_id = ?`,
-            [eliminadoEn, versionNueva, evento.sync_id]
-        );
-    } else {
-        const valores = {};
-        for (const campo of definicion.campos) {
-            if (Object.prototype.hasOwnProperty.call(payload, campo)) valores[campo] = payload[campo];
+        if (!actual) {
+            return registrarConflicto(consultar, evento, null, payload);
         }
 
-        const padres = definicion.padres || (definicion.padre ? [definicion.padre] : []);
+        const eliminadoEn = payload.deleted_at || new Date().toISOString();
+
+        const resultado = await consultar(
+            `UPDATE ${tabla}
+             SET sync_deleted_at = ?,
+                 sync_version = ?
+                 ${["plantilla", "etiqueta", "multimedia"].includes(tabla) ? ", activo = 0" : ""}
+             WHERE sync_id = ?
+               AND sync_version = ?`,
+            [
+                eliminadoEn,
+                versionNueva,
+                evento.sync_id,
+                versionBase
+            ]
+        );
+
+        if (resultado.rowCount === 0) {
+            const actualizado = await consultar(
+                `SELECT * FROM ${tabla} WHERE sync_id = ?`,
+                [evento.sync_id]
+            );
+
+            return registrarConflicto(
+                consultar,
+                evento,
+                actualizado.rows[0] || null,
+                payload
+            );
+        }
+    } else {
+        const valores = {};
+
+        for (const campo of definicion.campos) {
+            if (Object.prototype.hasOwnProperty.call(payload, campo)) {
+                valores[campo] = payload[campo];
+            }
+        }
+
+        const padres = definicion.padres ||
+            (definicion.padre ? [definicion.padre] : []);
+
         for (const padre of padres) {
-            const id = await buscarIdPadre(consultar, padre, payload[padre.campo]);
+            const id = await buscarIdPadre(
+                consultar,
+                padre,
+                payload[padre.campo]
+            );
+
             valores[padre.destino] = id;
         }
+
         for (const requerido of definicion.requeridos || []) {
-            if (valores[requerido] === undefined) throw new Error(`Falta el campo obligatorio ${requerido}.`);
+            if (valores[requerido] === undefined) {
+                throw new Error(
+                    `Falta el campo obligatorio ${requerido}.`
+                );
+            }
         }
 
         const columnas = Object.keys(valores);
-        const columnasInsert = [...columnas, "sync_id", "sync_version", "sync_deleted_at"];
-        const valoresInsert = [...columnas.map((campo) => valores[campo]), evento.sync_id, versionNueva, null];
-        const marcadores = columnasInsert.map(() => "?").join(", ");
-        const actualizables = [...columnas, "sync_version", "sync_deleted_at"];
-        const asignaciones = actualizables.map((campo) => `${campo} = excluded.${campo}`).join(", ");
-        await consultar(
-            `INSERT INTO ${tabla} (${columnasInsert.join(", ")}) VALUES (${marcadores}) ON CONFLICT (sync_id) DO UPDATE SET ${asignaciones}`,
-            valoresInsert
-        );
+
+        if (actual) {
+            const asignaciones = [
+                ...columnas.map((campo) => `${campo} = ?`),
+                "sync_version = ?",
+                "sync_deleted_at = NULL"
+            ].join(", ");
+
+            const parametros = [
+                ...columnas.map((campo) => valores[campo]),
+                versionNueva,
+                evento.sync_id,
+                versionBase
+            ];
+
+            const resultado = await consultar(
+                `UPDATE ${tabla}
+                 SET ${asignaciones}
+                 WHERE sync_id = ?
+                   AND sync_version = ?`,
+                parametros
+            );
+
+            if (resultado.rowCount === 0) {
+                const actualizado = await consultar(
+                    `SELECT * FROM ${tabla} WHERE sync_id = ?`,
+                    [evento.sync_id]
+                );
+
+                return registrarConflicto(
+                    consultar,
+                    evento,
+                    actualizado.rows[0] || null,
+                    payload
+                );
+            }
+        } else {
+            const columnasInsert = [
+                ...columnas,
+                "sync_id",
+                "sync_version",
+                "sync_deleted_at"
+            ];
+
+            const valoresInsert = [
+                ...columnas.map((campo) => valores[campo]),
+                evento.sync_id,
+                versionNueva,
+                null
+            ];
+
+            const marcadores = columnasInsert.map(() => "?").join(", ");
+
+            const resultado = await consultar(
+                `INSERT INTO ${tabla} (${columnasInsert.join(", ")})
+                 VALUES (${marcadores})
+                 ON CONFLICT (sync_id) DO NOTHING`,
+                valoresInsert
+            );
+
+            if (resultado.rowCount === 0) {
+                const actualizado = await consultar(
+                    `SELECT * FROM ${tabla} WHERE sync_id = ?`,
+                    [evento.sync_id]
+                );
+
+                return registrarConflicto(
+                    consultar,
+                    evento,
+                    actualizado.rows[0] || null,
+                    payload
+                );
+            }
+        }
     }
 
-    if (registrarRecepcion) await guardarEventoRecibido(consultar, evento);
     return { estado: "aplicado" };
 }
 
+
 async function guardarEventoRecibido(consultar, evento) {
-    const payload = normalizarPayload(evento.payload_json ?? evento.payload);
-    await consultar(`
+    const payload = parsearPayloadEstricto(
+        evento.payload_json ?? evento.payload
+    );
+
+    const resultado = await consultar(`
         INSERT INTO sync_eventos (
-            evento_id, origen_device_id, entidad, operacion, sync_id,
-            version_base, version_resultado, payload_json, creado, aplicado
+            evento_id,
+            origen_device_id,
+            entidad,
+            operacion,
+            sync_id,
+            version_base,
+            version_resultado,
+            payload_json,
+            creado,
+            aplicado
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
         ON CONFLICT (evento_id) DO NOTHING
     `, [
-        evento.evento_id, evento.origen_device_id, evento.entidad, evento.operacion,
-        evento.sync_id, evento.version_base ?? 0, evento.version_resultado,
-        JSON.stringify(payload), true
+        evento.evento_id,
+        evento.origen_device_id,
+        evento.entidad,
+        evento.operacion,
+        evento.sync_id,
+        evento.version_base ?? 0,
+        evento.version_resultado,
+        JSON.stringify(payload),
+        true
     ]);
+
+    // El evento no existía: quedó registrado.
+    if (resultado.rowCount > 0) {
+        return true;
+    }
+
+    // El evento ya existía: recuperamos su contenido original.
+    const existenteResultado = await consultar(`
+        SELECT
+            origen_device_id,
+            entidad,
+            operacion,
+            sync_id,
+            version_base,
+            version_resultado,
+            payload_json
+        FROM sync_eventos
+        WHERE evento_id = ?
+    `, [evento.evento_id]);
+
+    const existente = existenteResultado.rows[0];
+
+    if (!existente) {
+        throw new Error(
+            "No se pudo verificar el evento duplicado."
+        );
+    }
+
+    const mismoContenido =
+        String(existente.origen_device_id).toLowerCase() ===
+            String(evento.origen_device_id).toLowerCase() &&
+
+        existente.entidad === evento.entidad &&
+        existente.operacion === evento.operacion &&
+
+        String(existente.sync_id).toLowerCase() ===
+            String(evento.sync_id).toLowerCase() &&
+
+        Number(existente.version_base ?? 0) ===
+            Number(evento.version_base ?? 0) &&
+
+        Number(existente.version_resultado) ===
+            Number(evento.version_resultado) &&
+
+        payloadsIguales(
+            existente.payload_json,
+            payload
+        );
+
+    if (!mismoContenido) {
+        throw new Error(
+            "El evento_id ya existe con contenido diferente. Se rechazó por seguridad."
+        );
+    }
+
+    // Es exactamente el mismo evento: duplicado legítimo.
+    return false;
 }
+
 
 async function procesarLote(consultar, eventos, opciones) {
     const confirmados = [];
     const rechazados = [];
-    for (const evento of eventos) {
+
+    for (let i = 0; i < eventos.length; i++) {
+        const evento = eventos[i];
+        const savepoint = `sync_evento_${i}`;
+
+        // Si no se puede crear el savepoint, debe fallar la transacción completa.
+        await consultar(`SAVEPOINT ${savepoint}`);
+
         try {
             const resultado = await aplicarEvento(consultar, evento, opciones);
-            if (resultado.estado === "aplicado" || resultado.estado === "duplicado" || resultado.estado === "conflicto") {
+
+            // Solo se conserva el evento si todas sus operaciones terminaron bien.
+            await consultar(`RELEASE SAVEPOINT ${savepoint}`);
+
+            if (
+                resultado.estado === "aplicado" ||
+                resultado.estado === "duplicado" ||
+                resultado.estado === "conflicto"
+            ) {
                 confirmados.push(evento.evento_id);
             }
-            if (resultado.estado !== "aplicado" && resultado.estado !== "duplicado") {
-                rechazados.push({ evento_id: evento.evento_id, ...resultado });
+
+            if (
+                resultado.estado !== "aplicado" &&
+                resultado.estado !== "duplicado"
+            ) {
+                rechazados.push({
+                    evento_id: evento.evento_id,
+                    ...resultado
+                });
             }
         } catch (error) {
-            rechazados.push({ evento_id: evento.evento_id, estado: "error", motivo: error.message });
+            try {
+                await consultar(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+                await consultar(`RELEASE SAVEPOINT ${savepoint}`);
+            } catch (errorRollback) {
+                // Si no podemos recuperar la transacción, abortamos el lote completo.
+                throw new Error(
+                    `No se pudo revertir el evento ${evento.evento_id}: ${errorRollback.message}`,
+                    { cause: error }
+                );
+            }
+
+            rechazados.push({
+                evento_id: evento.evento_id,
+                estado: "error",
+                motivo: error.message
+            });
         }
     }
+
     return { confirmados, rechazados };
 }
+
 
 module.exports = {
     ENTIDADES,

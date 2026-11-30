@@ -55,6 +55,29 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                 });
                 assert.equal((await aplicar(plantilla)).estado, "aplicado");
                 assert.equal((await aplicar(plantilla)).estado, "duplicado");
+                // Mismo evento_id, pero con contenido diferente: debe rechazarse.
+                const duplicadoAlterado = {
+                    ...plantilla,
+                    payload_json: {
+                        ...plantilla.payload_json,
+                        nombre: "Contenido modificado maliciosamente"
+                    }
+                };
+
+                await assert.rejects(
+                    () => aplicar(duplicadoAlterado),
+                    /evento_id ya existe con contenido diferente/
+                );
+
+                // Verificamos que el evento original siga intacto.
+                const eventoOriginal = await all(
+                    "SELECT payload_json FROM sync_eventos WHERE evento_id = ?",
+                    [plantilla.evento_id]
+                );
+
+                const payloadOriginal = JSON.parse(eventoOriginal[0].payload_json);
+
+                assert.equal(payloadOriginal.nombre, "Plantilla compartida");
 
                 const menu = evento(2, "menu", "INSERT", uuid(2), 0, 1, {
                     plantilla_sync_id: uuid(1), nombre: "Menú compartido",
@@ -127,7 +150,9 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                     throw new Error("El conflicto no quedó registrado");
                 }
                 const recibidos = await all("SELECT COUNT(*) AS cantidad FROM sync_eventos");
-                if (recibidos[0].cantidad !== 7) throw new Error("Los eventos aplicados no se registraron como recibidos");
+                if (recibidos[0].cantidad !== 9) {
+                    throw new Error("La cantidad de eventos recibidos no coincide con lo esperado");
+                }
 
                 process.stdout.write(JSON.stringify({ entidades: 7, conflictos: conflictos.length }) + "\\n");
                 await new Promise((resolve, reject) => db.close(error => error ? reject(error) : resolve()));

@@ -55,9 +55,43 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 await run("INSERT INTO menu (nombre, id_plantilla, sync_id) VALUES (?, ?, ?)", [
                     "Menú local", 1, uuid(2)
                 ]);
-                await run("INSERT INTO ficha (id_menu, titulo, sync_id) VALUES (?, ?, ?)", [
-                    1, "Ficha local", uuid(3)
-                ]);
+                const Ficha = require("./src/modelos/ficha");
+
+                const bytesImagenFicha = Buffer.from("imagen de ficha de prueba");
+                const rutaImagenFicha = "imagenes/fichas/prueba.png";
+                const carpetaFichas = path.join(
+                    process.env.SYNC_DATA_ROOT,
+                    "imagenes",
+                    "fichas"
+                );
+
+                await fs.promises.mkdir(carpetaFichas, { recursive: true });
+                await fs.promises.writeFile(
+                    path.join(carpetaFichas, "prueba.png"),
+                    bytesImagenFicha
+                );
+
+                const idFicha = await Ficha.crear({
+                    id_menu: 1,
+                    titulo: "Ficha local",
+                    resumen: "Resumen de prueba",
+                    texto: "Texto de prueba",
+                    imagen: rutaImagenFicha,
+                    datos_json: "{}",
+                    visible: 1
+                });
+
+                const fichaLocalAntes = (await all(
+                    "SELECT sync_id, imagen FROM ficha WHERE id_ficha = ?",
+                    [idFicha]
+                ))[0];
+
+                if (!fichaLocalAntes.sync_id) {
+                    throw new Error("La ficha de prueba no generó sync_id");
+                }
+
+                const syncFicha = fichaLocalAntes.sync_id;
+                const claveImagenFicha = "fichas/" + syncFicha + "/v1.png";
 
                 const bytesSalida = Buffer.from("archivo multimedia de salida");
                 const checksumSalida = crypto.createHash("sha256").update(bytesSalida).digest("hex");
@@ -77,7 +111,7 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                         dispositivoId: deviceId, entidad: "multimedia", operacion: "INSERT",
                         syncId: syncMediaSalida, versionBase: 0, versionResultado: 1,
                         payload: {
-                            ficha_sync_id: uuid(3), descripcion: "Salida",
+                            ficha_sync_id: syncFicha, descripcion: "Salida",
                             tipo_multi: "imagen", miniatura: "🖼️", activo: 1,
                             checksum_sha256: checksumSalida, mime_type: "image/png",
                             tamano_bytes: bytesSalida.length, storage_key: claveSalida
@@ -107,7 +141,15 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                             checksum: opciones.body.get("checksum_sha256"),
                             contenido
                         });
-                        return { ok: true, status: 200, async json() { return { public_url: "https://storage.invalid/file" }; } };
+                        return {
+                            ok: true,
+                            status: 200,
+                            async json() {
+                                return {
+                                    public_url: "https://storage.invalid/" + opciones.body.get("storage_key")
+                                };
+                            }
+                        };
                     }
                     if (url.startsWith("https://servidor-prueba.invalid/api/sync/v1/media/download")) {
                         llamadas.push({ tipo: "download", url });
@@ -124,7 +166,9 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                                 device_id: uuid(999),
                                 acknowledged: solicitud.cuerpo.events.map(evento => evento.evento_id),
                                 rejected: [{
-                                    evento_id: solicitud.cuerpo.events[1].evento_id,
+                                    evento_id: solicitud.cuerpo.events.find(
+                                        evento => evento.entidad === "multimedia"
+                                    ).evento_id,
                                     estado: "conflicto",
                                     conflicto_id: uuid(990),
                                     motivo: "Conflicto de versión de prueba"
@@ -141,7 +185,7 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                                         entidad: "multimedia", operacion: "INSERT", sync_id: syncMediaEntrada,
                                         version_base: 0, version_resultado: 1,
                                         payload_json: {
-                                            ficha_sync_id: uuid(3), descripcion: "Entrada",
+                                            ficha_sync_id: syncFicha, descripcion: "Entrada",
                                             tipo_multi: "imagen", miniatura: "🖼️", activo: 1,
                                             checksum_sha256: checksumEntrada, mime_type: "image/png",
                                             tamano_bytes: bytesEntrada.length, storage_key: claveEntrada,
@@ -156,11 +200,51 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 };
 
                 const resultado = await cliente.sincronizarUnaVez();
-                if (resultado.enviados !== 2 || resultado.recibidos !== 2 || resultado.conflictos !== 1 ||
+                if (resultado.enviados !== 3 || resultado.recibidos !== 2 || resultado.conflictos !== 1 ||
                     resultado.multimediaHuerfanaEliminada !== 1 || resultado.cursor !== 8) {
                     throw new Error("Resumen del intercambio incorrecto: " + JSON.stringify(resultado));
                 }
-                const subida = llamadas.find(item => item.tipo === "upload");
+                const subida = llamadas.find(
+                    item => item.tipo === "upload" && item.clave === claveSalida
+                );
+                const subidaFicha = llamadas.find(
+                    item => item.tipo === "upload" && item.clave === claveImagenFicha
+                );
+
+                if (
+                    !subidaFicha ||
+                    !subidaFicha.contenido.equals(bytesImagenFicha)
+                ) {
+                    throw new Error("La imagen de la ficha no se transfirió correctamente a Storage");
+                }
+
+                const eventoFichaEnviado = solicitud.cuerpo.events.find(
+                    evento => evento.entidad === "ficha"
+                );
+
+                if (!eventoFichaEnviado) {
+                    throw new Error("No se envió el evento de la ficha");
+                }
+
+                const payloadFichaEnviado = typeof eventoFichaEnviado.payload_json === "string"
+                    ? JSON.parse(eventoFichaEnviado.payload_json)
+                    : eventoFichaEnviado.payload_json;
+
+                const urlEsperada = "https://storage.invalid/" + claveImagenFicha;
+
+                if (payloadFichaEnviado.imagen !== urlEsperada) {
+                    throw new Error("El evento de ficha no contiene la URL pública de su imagen");
+                }
+
+                const fichaDespues = (await all(
+                    "SELECT imagen FROM ficha WHERE id_ficha = ?",
+                    [idFicha]
+                ))[0];
+
+                if (fichaDespues.imagen !== rutaImagenFicha) {
+                    throw new Error("La sincronización modificó la ruta original de la imagen en SQLite");
+                }
+
                 const descarga = llamadas.find(item => item.tipo === "download");
                 if (!subida || subida.clave !== claveSalida || !subida.contenido.equals(bytesSalida)) {
                     throw new Error("No se transfirió el archivo local a Storage");

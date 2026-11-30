@@ -13,8 +13,7 @@ const {
 
 const router = express.Router();
 
-// Cuenta autorizada para ingresar cuando no hay Internet.
-const EMAIL_USUARIO_LOCAL = "museo@gmail.com";
+
 
 router.get("/config", (req, res) => {
     if (esModoLocal) {
@@ -31,6 +30,7 @@ router.get("/config", (req, res) => {
 
     return res.json({ modo: "supabase", ...configuracion });
 });
+
 
 router.post("/login", async (req, res) => {
     if (!esModoLocal) {
@@ -49,39 +49,81 @@ router.post("/login", async (req, res) => {
             });
         }
 
-        // 1. Cuenta local: se autentica exclusivamente con SQLite.
-        if (email === EMAIL_USUARIO_LOCAL) {
-            const usuario = await Usuario.obtenerPorEmail(email);
+        // 1. Buscar primero el perfil en SQLite.
+        const usuarioLocal = await Usuario.obtenerPorEmail(email);
 
-            if (!usuario || !await verificarPassword(password, usuario.password_hash)) {
+        // 2. Si tiene hash local, debe autenticarse exclusivamente
+        //    mediante SQLite, sin consultar Supabase.
+        if (usuarioLocal?.password_hash) {
+
+            // Una cuenta no debe tener simultáneamente
+            // credenciales locales y una identidad remota.
+            if (usuarioLocal.supabase_uid) {
+                console.error(
+                    "Perfil con autenticación local y remota simultánea."
+                );
+
+                return res.status(500).json({
+                    error: "El perfil tiene una configuración de autenticación inconsistente."
+                });
+            }
+
+            const passwordValida = await verificarPassword(
+                password,
+                usuarioLocal.password_hash
+            );
+
+            if (!passwordValida) {
                 return res.status(401).json({
                     error: "El correo o la contraseña son incorrectos."
                 });
             }
 
-            if (Number(usuario.activo) !== 1) {
+            if (Number(usuarioLocal.activo) !== 1) {
                 return res.status(403).json({
                     error: "Usuario desactivado. Contactá al administrador del sistema."
                 });
             }
 
-            const { password_hash, supabase_uid, ...perfil } = usuario;
+            const { password_hash, supabase_uid, ...perfil } = usuarioLocal;
 
             return res.json({
-                token: crearToken(usuario),
+                token: crearToken(usuarioLocal),
                 usuario: perfil
             });
         }
 
-        // 2. Usuarios remotos: Supabase verifica las credenciales.
-        const identidad = await autenticarCredencialesSupabase(email, password);
+        // 3. Si el perfil encontrado tiene UID remoto, o no existe
+        //    en SQLite, validar las credenciales con Supabase Auth.
+        if (usuarioLocal && !usuarioLocal.supabase_uid) {
+            return res.status(403).json({
+                error: "El usuario no tiene una configuración de autenticación válida."
+            });
+        }
 
-        // 3. El perfil y los permisos se obtienen exclusivamente de SQLite.
+        const identidad = await autenticarCredencialesSupabase(
+            email,
+            password
+        );
+
+        // 4. Recuperar el perfil y los permisos exclusivamente
+        //    desde SQLite utilizando el UID verificado por Supabase.
         const usuario = await Usuario.obtenerPorSupabaseUID(identidad.id);
 
         if (!usuario) {
             return res.status(403).json({
                 error: "La cuenta todavía no está vinculada a un usuario habilitado del sistema."
+            });
+        }
+
+        // Comprobar que el perfil remoto no tenga credenciales locales.
+        if (usuario.password_hash) {
+            console.error(
+                "Perfil remoto con hash de contraseña local."
+            );
+
+            return res.status(500).json({
+                error: "El perfil tiene una configuración de autenticación inconsistente."
             });
         }
 
@@ -91,7 +133,8 @@ router.post("/login", async (req, res) => {
             });
         }
 
-        // 4. Desde este momento la sesión se verifica localmente.
+        // 5. A partir de acá, el token se verifica localmente.
+        //    No se necesita Internet para continuar la sesión.
         const { password_hash, supabase_uid, ...perfil } = usuario;
 
         return res.json({
@@ -122,6 +165,7 @@ router.post("/login", async (req, res) => {
         });
     }
 });
+
 
 router.post("/logout", (req, res) => res.status(204).end());
 

@@ -62,12 +62,15 @@ const obtenerMetadatosSubida = (archivo, rutaPublica) => {
     };
 };
 
+
+
 const limpiarArchivoSubido = async (ruta) => {
     if (!ruta) return;
+
     try {
         await eliminarArchivo(ruta);
     } catch {
-        console.error("No se pudo limpiar un archivo nuevo del almacenamiento.");
+        console.error("No se pudo limpiar un archivo recién subido.");
     }
 };
 
@@ -265,7 +268,12 @@ const actualizarMultimedia = async(req,res)=>{
 
         let advertencia = null;
         const conservarArchivoParaReplicas = Boolean(multimediaActual.sync_id);
-        if (rutaNuevaSubida && rutaAnterior && rutaAnterior !== rutaNuevaSubida && !conservarArchivoParaReplicas) {
+        if (
+            rutaNuevaSubida &&
+            rutaAnterior &&
+            rutaAnterior !== rutaNuevaSubida &&
+            !conservarArchivoParaReplicas
+        ) {
             try {
                 await eliminarArchivo(rutaAnterior);
             } catch {
@@ -316,7 +324,7 @@ const eliminarMultimedia = async(req,res)=>{
         cachePublico.invalidar(["fichas"]);
 
         let advertencia = null;
-        if (!multimediaActual.sync_id) {
+         if (!multimediaActual.sync_id && multimediaActual.ruta_archivo) {
             try {
                 await eliminarArchivo(multimediaActual.ruta_archivo);
             } catch {
