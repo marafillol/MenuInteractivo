@@ -1,4 +1,4 @@
-﻿const fs = require("node:fs");
+const fs = require("node:fs");
 const path = require("node:path");
 const sqlite3 = require("sqlite3");
 const {
@@ -8,9 +8,10 @@ const {
   uuidPropuesto
 } = require("./generar-manifiesto-reconciliacion");
 
-const LOCAL = path.resolve("backups-local/museo-reconciliacion-local.db");
-const REMOTO = path.resolve("backups-local/supabase-reconciliacion.db");
-const SALIDA = path.resolve("backups-local/manifiesto-sqlite-reconciliacion-v2.json");
+
+const REMOTO = path.resolve("backups-local/supabase-reconciliacion-sync-completo-v2.db");
+const LOCAL = path.resolve("database/museo.db");
+const SALIDA = path.resolve("backups-local/manifiesto-sqlite-reconciliacion-v3.json");
 
 function abrir(ruta) {
   return new Promise((resolve, reject) => {

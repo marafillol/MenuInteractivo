@@ -1,21 +1,21 @@
-﻿require("dotenv").config();
+require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const sqlite3 = require("sqlite3");
 const { Client } = require("pg");
 
-const salida = path.resolve("backups-local/supabase-reconciliacion.db");
+const salida = path.resolve("backups-local/supabase-reconciliacion-sync-completo-v2.db");
 const url = process.env.DATABASE_URL;
 
 const tablas = {
-  plantilla: ["id_plantilla", "nombre", "descripcion", "plantilla_json", "activo", "creado", "actualizado"],
-  menu: ["id_menu", "nombre", "descripcion", "imagen", "id_plantilla", "visible", "creado", "actualizado"],
-  ficha: ["id_ficha", "id_menu", "titulo", "resumen", "texto", "imagen", "datos_json", "visible", "id_usuario", "creado", "actualizado"],
-  etiqueta: ["id_etiqueta", "nombre", "descripcion", "activo"],
-  ficha_etiqueta: ["id_ficha", "id_etiqueta", "creado"],
-  relacion_ficha: ["id_relacion", "id_ficha_origen", "id_ficha_destino", "tipo_relacion"],
-  multimedia: ["id_multi", "id_ficha", "descripcion", "ruta_archivo", "tipo_multi", "miniatura", "activo", "creado", "actualizado"]
-};
+  plantilla: ["id_plantilla", "nombre", "descripcion", "plantilla_json", "activo", "creado", "actualizado", "sync_id", "sync_version", "sync_deleted_at"],
+  menu: ["id_menu", "nombre", "descripcion", "imagen", "id_plantilla", "visible", "creado", "actualizado", "sync_id", "sync_version", "sync_deleted_at"],
+  ficha: ["id_ficha", "id_menu", "titulo", "resumen", "texto", "imagen", "datos_json", "visible", "id_usuario", "creado", "actualizado", "sync_id", "sync_version", "sync_deleted_at"],
+  etiqueta: ["id_etiqueta", "nombre", "descripcion", "activo", "sync_id", "sync_version", "sync_deleted_at"],
+  ficha_etiqueta: ["id_ficha", "id_etiqueta", "creado", "sync_id", "sync_version", "sync_deleted_at"],
+  relacion_ficha: ["id_relacion", "id_ficha_origen", "id_ficha_destino", "tipo_relacion", "sync_id", "sync_version", "sync_deleted_at"],
+  multimedia: ["id_multi", "id_ficha", "descripcion", "ruta_archivo", "tipo_multi", "miniatura", "activo", "creado", "actualizado", "sync_id", "sync_version", "sync_deleted_at"]
+  };
 
 function ejecutar(db, sql, params = []) {
   return new Promise((resolve, reject) => db.run(sql, params, function (err) {
@@ -34,7 +34,7 @@ function valorSQLite(v) {
 }
 
 async function main() {
-  if (!url) throw new Error("No está definida DATABASE_URL en .env.");
+  if (!url) throw new Error("No est� definida DATABASE_URL en .env.");
   if (fs.existsSync(salida)) throw new Error("El archivo de salida ya existe; no se sobrescribe: " + salida);
 
   const pg = new Client({
@@ -72,7 +72,7 @@ async function main() {
       console.log(`${tabla}: ${resultado.rowCount} registros exportados`);
     }
 
-    // Solo conserva el conteo de configuración; no lee ni exporta claves ni valores.
+    // Solo conserva el conteo de configuraci�n; no lee ni exporta claves ni valores.
     const conteo = await pg.query('SELECT COUNT(*)::integer AS cantidad FROM public."configuracion"');
     await ejecutar(sqlite, 'CREATE TABLE "configuracion" ("clave" TEXT PRIMARY KEY, "valor" TEXT NOT NULL)');
     for (let i = 0; i < Number(conteo.rows[0].cantidad); i++) {
@@ -84,8 +84,8 @@ async function main() {
     transaccion = false;
     await cerrar(sqlite);
     sqlite = null;
-    console.log("Exportación terminada:", salida);
-    console.log("PostgreSQL se consultó en READ ONLY; no se modificaron las bases originales.");
+    console.log("Exportaci�n terminada:", salida);
+    console.log("PostgreSQL se consult� en READ ONLY; no se modificaron las bases originales.");
   } catch (err) {
     if (sqlite) await cerrar(sqlite).catch(() => {});
     if (fs.existsSync(salida)) fs.unlinkSync(salida);
@@ -100,4 +100,3 @@ main().catch(err => {
   console.error("No se pudo exportar:", err.message);
   process.exitCode = 1;
 });
-

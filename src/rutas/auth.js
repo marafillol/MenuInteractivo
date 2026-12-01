@@ -56,17 +56,6 @@ router.post("/login", async (req, res) => {
         //    mediante SQLite, sin consultar Supabase.
         if (usuarioLocal?.password_hash) {
 
-            // Una cuenta no debe tener simultáneamente
-            // credenciales locales y una identidad remota.
-            if (usuarioLocal.supabase_uid) {
-                console.error(
-                    "Perfil con autenticación local y remota simultánea."
-                );
-
-                return res.status(500).json({
-                    error: "El perfil tiene una configuración de autenticación inconsistente."
-                });
-            }
 
             const passwordValida = await verificarPassword(
                 password,

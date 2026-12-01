@@ -43,6 +43,13 @@ router.post(
 );
 
 router.put(
+    "/:id/provision",
+    autenticarSupabase,
+    verificarRol("admin"),
+    usuarioControlador.completarAltaRemota
+);
+
+router.put(
     "/:id/password",
     autenticarSupabase,
     verificarRol("admin"),

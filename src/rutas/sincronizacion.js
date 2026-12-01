@@ -6,6 +6,12 @@ const db = require("../database");
 const { secretoValido, ENTIDADES, procesarLote } = require("../servicios/sincronizacion/protocolo");
 const { estaPreparado } = require("../servicios/sincronizacion/esquema");
 
+const Usuario = require("../modelos/usuario");
+const {
+    estaSupabaseAuthConfigurado,
+    obtenerClienteSupabaseAdmin
+} = require("../config/supabaseAuth");
+
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_EVENTOS = 100;
@@ -67,6 +73,125 @@ router.get("/media/download", async (req, res) => {
         return res.status(404).json({ error: "No se encontró el archivo multimedia remoto." });
     }
 });
+
+
+router.post("/users/provision", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({
+            error: "El servicio remoto no está activo."
+        });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({
+            error: "Credencial de sincronización inválida."
+        });
+    }
+
+    const { nombre, email, password, rol, activo } = req.body || {};
+
+    const nombreNormalizado = String(nombre || "").trim();
+    const emailNormalizado = String(email || "").trim().toLowerCase();
+
+    if (
+        !nombreNormalizado ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado) ||
+        typeof password !== "string" ||
+        password.length < 6 ||
+        !["admin", "editor", "consulta"].includes(rol)
+    ) {
+        return res.status(400).json({
+            error: "Los datos del usuario no son válidos."
+        });
+    }
+
+    if (!estaSupabaseAuthConfigurado) {
+        return res.status(503).json({
+            error: "La autenticación remota no está configurada."
+        });
+    }
+
+    let usuarioAuthCreado = null;
+    const cliente = obtenerClienteSupabaseAdmin();
+
+    try {
+        // Nunca vincular automáticamente una cuenta preexistente.
+        const existente = await Usuario.obtenerPorEmail(emailNormalizado);
+
+        if (existente) {
+            return res.status(409).json({
+                error: "Ya existe un perfil remoto con ese correo."
+            });
+        }
+
+        const { data, error } = await cliente.auth.admin.createUser({
+            email: emailNormalizado,
+            password,
+            email_confirm: true,
+            user_metadata: { nombre: nombreNormalizado }
+        });
+
+        if (error) {
+            if (
+                /already|registered|exists/i.test(error.message || "") ||
+                error.code === "email_exists"
+            ) {
+                return res.status(409).json({
+                    error: "Ese correo ya está registrado en Supabase Auth."
+                });
+            }
+
+            console.error(
+                "[usuarios] Error creando cuenta remota; código=",
+                error.code || "sin_codigo"
+            );
+
+            return res.status(400).json({
+                error: "No se pudo crear la cuenta remota."
+            });
+        }
+
+        usuarioAuthCreado = data?.user;
+
+        if (!usuarioAuthCreado?.id) {
+            throw new Error("Supabase no devolvió el ID del usuario.");
+        }
+
+        await Usuario.crearUsuario({
+            supabase_uid: usuarioAuthCreado.id,
+            nombre: nombreNormalizado,
+            email: emailNormalizado,
+            rol,
+            activo: activo === undefined ? 1 : activo
+        });
+
+        return res.status(201).json({
+            supabase_uid: usuarioAuthCreado.id
+        });
+
+    } catch (error) {
+        if (usuarioAuthCreado?.id) {
+            try {
+                await cliente.auth.admin.deleteUser(usuarioAuthCreado.id);
+            } catch (errorCompensacion) {
+                console.error(
+                    "[usuarios] No se pudo compensar el alta remota; código=",
+                    errorCompensacion.code || "sin_codigo"
+                );
+            }
+        }
+
+        console.error(
+            "[usuarios] Falló el alta remota; código=",
+            error.code || "sin_codigo"
+        );
+
+        return res.status(503).json({
+            error: "No se pudo completar el alta remota."
+        });
+    }
+});
+
 
 router.post("/exchange", async (req, res) => {
     if (!esModoSupabase) {

@@ -35,41 +35,37 @@ const obtenerPorEmail = (email)=>{
 };
 
 
+const vincularSupabaseUID = (id_usuario, supabase_uid) => {
 
-const vincularSupabaseUID = (id_usuario, supabase_uid)=>{
-
-    return new Promise((resolve,reject)=>{
-
+    return new Promise((resolve, reject) => {
 
         db.run(
-
             `
             UPDATE usuario
             SET supabase_uid = ?
             WHERE id_usuario = ?
+            AND supabase_uid IS NULL
             `,
-
             [
                 supabase_uid,
                 id_usuario
             ],
+            function(error) {
 
-            function(error){
-
-                if(error){
-
-                    reject(error);
-
-                }else{
-
-                    resolve();
-
+                if (error) {
+                    return reject(error);
                 }
 
+                if (this.changes !== 1) {
+                    return reject(
+                        new Error("No se pudo vincular el usuario local con Supabase.")
+                    );
+                }
+
+                resolve();
+
             }
-
         );
-
 
     });
 

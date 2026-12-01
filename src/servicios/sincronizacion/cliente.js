@@ -618,6 +618,50 @@ function iniciarSincronizacionAutomatica(intervaloMs = 30000) {
     return true;
 }
 
+
+function obtenerUrlProvisionUsuarios() {
+    const url = obtenerUrlIntercambio();
+    if (!url) return null;
+
+    return url.replace(/\/exchange\/?$/i, "/users/provision");
+}
+
+async function provisionarUsuarioRemoto(datos) {
+    const url = obtenerUrlProvisionUsuarios();
+    const secreto = process.env.SYNC_SHARED_SECRET;
+
+    if (!url || !secreto) {
+        throw new Error("No está configurada la conexión con el servidor remoto.");
+    }
+
+    const respuesta = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${secreto}`
+        },
+        body: JSON.stringify(datos),
+        signal: AbortSignal.timeout(10000)
+    });
+
+    const resultado = await respuesta.json().catch(() => ({}));
+
+    if (!respuesta.ok) {
+        const error = new Error(
+            resultado.error || "No se pudo crear el usuario remoto."
+        );
+        error.status = respuesta.status;
+        throw error;
+    }
+
+    if (!resultado.supabase_uid) {
+        throw new Error("El servidor remoto no devolvió el identificador del usuario.");
+    }
+
+    return resultado.supabase_uid;
+}
+
+
 function detenerSincronizacionAutomatica() {
     if (temporizador) clearInterval(temporizador);
     temporizador = null;
@@ -626,5 +670,6 @@ function detenerSincronizacionAutomatica() {
 module.exports = {
     sincronizarUnaVez,
     iniciarSincronizacionAutomatica,
-    detenerSincronizacionAutomatica
+    detenerSincronizacionAutomatica,
+    provisionarUsuarioRemoto
 };
