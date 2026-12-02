@@ -192,6 +192,114 @@ router.post("/users/provision", async (req, res) => {
     }
 });
 
+router.post("/users/update", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({ error: "El servicio remoto no está activo." });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({ error: "Credencial de sincronización inválida." });
+    }
+
+    const { supabase_uid, nombre, email, rol, activo } = req.body || {};
+    const nombreNormalizado = String(nombre || "").trim();
+    const emailNormalizado = String(email || "").trim().toLowerCase();
+
+    if (
+        typeof supabase_uid !== "string" ||
+        !UUID_RE.test(supabase_uid) ||
+        !nombreNormalizado ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado) ||
+        !["admin", "editor", "consulta"].includes(rol) ||
+        ![0, 1, true, false].includes(activo)
+    ) {
+        return res.status(400).json({ error: "Los datos del usuario no son válidos." });
+    }
+
+    if (!estaSupabaseAuthConfigurado) {
+        return res.status(503).json({ error: "La autenticación remota no está configurada." });
+    }
+
+    try {
+        const usuario = await Usuario.obtenerPorSupabaseUID(supabase_uid);
+
+        if (!usuario) {
+            return res.status(404).json({ error: "No existe el perfil remoto vinculado." });
+        }
+
+        const cliente = obtenerClienteSupabaseAdmin();
+
+        if (emailNormalizado !== String(usuario.email || "").toLowerCase()) {
+            const { error } = await cliente.auth.admin.updateUserById(supabase_uid, {
+                email: emailNormalizado
+            });
+
+            if (error) {
+                console.error("[usuarios] Error actualizando email remoto; código=", error.code || "sin_codigo");
+                return res.status(502).json({ error: "No se pudo actualizar el correo de autenticación." });
+            }
+        }
+
+        await Usuario.actualizarUsuario(usuario.id_usuario, {
+            nombre: nombreNormalizado,
+            email: emailNormalizado,
+            rol,
+            activo: Number(activo) === 1 || activo === true ? 1 : 0
+        });
+
+        return res.json({ actualizado: true });
+    } catch (error) {
+        console.error("[usuarios] Falló actualización remota; código=", error.code || "sin_codigo");
+        return res.status(503).json({ error: "No se pudo actualizar el usuario remoto." });
+    }
+});
+
+
+router.post("/users/delete", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({ error: "El servicio remoto no está activo." });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({ error: "Credencial de sincronización inválida." });
+    }
+
+    const { supabase_uid } = req.body || {};
+
+    if (typeof supabase_uid !== "string" || !UUID_RE.test(supabase_uid)) {
+        return res.status(400).json({ error: "El identificador remoto no es válido." });
+    }
+
+    if (!estaSupabaseAuthConfigurado) {
+        return res.status(503).json({ error: "La autenticación remota no está configurada." });
+    }
+
+    try {
+        const cliente = obtenerClienteSupabaseAdmin();
+        const { error } = await cliente.auth.admin.deleteUser(supabase_uid);
+
+        const identidadYaNoExiste = error &&
+            (error.code === "user_not_found" || Number(error.status) === 404);
+
+        if (error && !identidadYaNoExiste) {
+            console.error("[usuarios] Error eliminando Auth remoto; código=", error.code || "sin_codigo");
+            return res.status(502).json({ error: "No se pudo eliminar la cuenta de autenticación." });
+        }
+
+        const usuario = await Usuario.obtenerPorSupabaseUID(supabase_uid);
+
+        // Auth y perfil ya eliminados: tratar el reintento como exitoso.
+        if (!usuario) {
+            return res.json({ eliminado: true });
+        }
+
+        await Usuario.eliminarUsuario(usuario.id_usuario);
+        return res.json({ eliminado: true });
+    } catch (error) {
+        console.error("[usuarios] Falló eliminación remota; código=", error.code || "sin_codigo");
+        return res.status(503).json({ error: "No se pudo completar la eliminación remota." });
+    }
+});
 
 router.post("/exchange", async (req, res) => {
     if (!esModoSupabase) {

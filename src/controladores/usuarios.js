@@ -356,11 +356,23 @@ const actualizarUsuario = async (req, res) => {
             cambioEmailAuth = true;
         }
 
+        const datosActualizados = {
+            ...req.body,
+            email: emailNuevo || emailAnterior
+        };
+
         try {
-            await Usuario.actualizarUsuario(id, {
-                ...req.body,
-                email: emailNuevo || emailAnterior
-            });
+            await Usuario.actualizarUsuario(id, datosActualizados);
+
+            // En modo local, encolar únicamente usuarios vinculados a Supabase.
+            if (esModoLocal && usuario.supabase_uid) {
+                await Usuario.encolarActualizacionRemota(usuario.supabase_uid, {
+                    nombre: datosActualizados.nombre,
+                    email: datosActualizados.email,
+                    rol: datosActualizados.rol,
+                    activo: datosActualizados.activo
+                });
+            }
         } catch (errorBD) {
             if (cambioEmailAuth && authId) {
                 try {
@@ -406,7 +418,15 @@ const eliminarUsuario = async (req, res) => {
         }
 
         if (esModoLocal) {
-            await Usuario.eliminarUsuario(id);
+            if (usuario.supabase_uid) {
+                await Usuario.encolarEliminacionYEliminarLocal(
+                    usuario.id_usuario,
+                    usuario.supabase_uid
+                );
+            } else {
+                await Usuario.eliminarUsuario(id);
+            }
+
             return res.json({ mensaje: "Usuario local eliminado correctamente." });
         }
 

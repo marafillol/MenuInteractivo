@@ -408,6 +408,19 @@ db.preparar = () => {
         if (!nombres.has("password_hash")) {
             await ejecutarSQLite("ALTER TABLE usuario ADD COLUMN password_hash TEXT");
         }
+        // Cola independiente para operaciones de usuarios vinculados a Supabase.
+        // Permite conservar cambios pendientes aunque no haya conexión.
+        await ejecutarSQLite(`
+            CREATE TABLE IF NOT EXISTS cola_sync_usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                operacion TEXT NOT NULL CHECK (operacion IN ('actualizar', 'eliminar')),
+                supabase_uid TEXT NOT NULL,
+                datos TEXT,
+                creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                intentos INTEGER NOT NULL DEFAULT 0,
+                ultimo_error TEXT
+            )
+        `);
 
         console.log("[SQLite] Integridad referencial, WAL y busy_timeout preparados.");
     })().catch((error) => {

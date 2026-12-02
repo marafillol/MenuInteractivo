@@ -591,12 +591,21 @@ async function sincronizarUnaVez() {
         cursor: Number(datos.next_cursor)
     };
 }
-
 async function ejecutarCiclo() {
     if (enCurso || !esModoLocal || !obtenerUrlIntercambio() || !process.env.SYNC_SHARED_SECRET) return;
     enCurso = true;
     try {
         const resultado = await sincronizarUnaVez();
+
+        try {
+            const usuarios = await procesarColaUsuarios();
+            if (usuarios.procesados) {
+                console.log("[sync] Operaciones de usuarios completadas:", usuarios.procesados);
+            }
+        } catch (error) {
+            console.warn("[sync] No se pudo procesar la cola de usuarios:", error.message);
+        }
+
         if (resultado.estado === "sincronizado" &&
             (resultado.enviados || resultado.recibidos || resultado.conflictos)) {
             console.log("[sync] Intercambio completado:", resultado);
@@ -616,6 +625,23 @@ function iniciarSincronizacionAutomatica(intervaloMs = 30000) {
     temporizador = setInterval(ejecutarCiclo, intervaloMs);
     temporizador.unref?.();
     return true;
+}
+
+function ejecutar(sql, valores = []) {
+    return new Promise((resolve, reject) => {
+        db.run(sql, valores, function (error) {
+            if (error) return reject(error);
+            resolve({ changes: this.changes });
+        });
+    });
+}
+
+function obtenerUrlUsuarios(operacion) {
+    const url = obtenerUrlIntercambio();
+    if (!url) return null;
+
+    const accion = operacion === "actualizar" ? "update" : "delete";
+    return url.replace(/\/exchange\/?$/i, `/users/${accion}`);
 }
 
 
@@ -667,9 +693,94 @@ function detenerSincronizacionAutomatica() {
     temporizador = null;
 }
 
+function obtenerUrlOperacionUsuario(operacion) {
+    const url = obtenerUrlIntercambio();
+    if (!url) return null;
+
+    const endpoint = operacion === "actualizar" ? "update" : "delete";
+    return url.replace(/\/exchange\/?$/i, `/users/${endpoint}`);
+}
+
+function ejecutarSQL(sql, valores = []) {
+    return new Promise((resolve, reject) => {
+        db.run(sql, valores, function (error) {
+            if (error) return reject(error);
+            resolve({ changes: this.changes });
+        });
+    });
+}
+
+async function procesarColaUsuarios() {
+    const secreto = process.env.SYNC_SHARED_SECRET;
+    if (!esModoLocal || !secreto) return { procesados: 0 };
+
+    let procesados = 0;
+
+    while (true) {
+        const filas = await all(
+            `SELECT id, operacion, supabase_uid, datos
+             FROM cola_sync_usuarios
+             ORDER BY id ASC
+             LIMIT 1`
+        );
+
+        const pendiente = filas[0];
+        if (!pendiente) break;
+
+        try {
+            const url = obtenerUrlOperacionUsuario(pendiente.operacion);
+            if (!url) break;
+
+            let datos = {};
+            if (pendiente.operacion === "actualizar") {
+                try {
+                    datos = JSON.parse(pendiente.datos || "{}");
+                } catch {
+                    throw new Error("Los datos de actualización en cola no son válidos.");
+                }
+            }
+
+            const respuesta = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${secreto}`
+                },
+                body: JSON.stringify({
+                    supabase_uid: pendiente.supabase_uid,
+                    ...datos
+                }),
+                signal: AbortSignal.timeout(15000)
+            });
+
+            if (!respuesta.ok) {
+                throw new Error(`El servidor remoto respondió HTTP ${respuesta.status}.`);
+            }
+
+            await ejecutarSQL(
+                `DELETE FROM cola_sync_usuarios WHERE id = ?`,
+                [pendiente.id]
+            );
+            procesados++;
+        } catch (error) {
+            await ejecutarSQL(
+                `UPDATE cola_sync_usuarios
+                 SET intentos = intentos + 1, ultimo_error = ?
+                 WHERE id = ?`,
+                [String(error.message || "Error de sincronización").slice(0, 500), pendiente.id]
+            );
+            // Se conserva este elemento y los posteriores; se reintenta en el próximo ciclo.
+            break;
+        }
+    }
+
+    return { procesados };
+}
+
 module.exports = {
     sincronizarUnaVez,
     iniciarSincronizacionAutomatica,
     detenerSincronizacionAutomatica,
-    provisionarUsuarioRemoto
+    provisionarUsuarioRemoto,
+    procesarColaUsuarios
 };

@@ -452,6 +452,49 @@ const contarAdministradoresActivos = ()=>{
 
 };
 
+
+const encolarActualizacionRemota = (supabase_uid, datos) => {
+    return new Promise((resolve, reject) => {
+        db.run(
+            `
+            INSERT INTO cola_sync_usuarios (operacion, supabase_uid, datos)
+            VALUES ('actualizar', ?, ?)
+            `,
+            [supabase_uid, JSON.stringify(datos)],
+            (error) => {
+                if (error) return reject(error);
+                resolve();
+            }
+        );
+    });
+};
+
+
+const encolarEliminacionYEliminarLocal = async (id_usuario, supabase_uid) => {
+    if (!supabase_uid) {
+        throw new Error("No se puede encolar una eliminación sin supabase_uid.");
+    }
+
+    return db.withTransaction(async (consultar) => {
+        await consultar(
+            `
+            INSERT INTO cola_sync_usuarios (operacion, supabase_uid)
+            VALUES ('eliminar', ?)
+            `,
+            [supabase_uid]
+        );
+
+        const resultado = await consultar(
+            `DELETE FROM usuario WHERE id_usuario = ?`,
+            [id_usuario]
+        );
+
+        if (resultado.rowCount !== 1) {
+            throw new Error("No se pudo eliminar el usuario local.");
+        }
+    });
+};
+
 module.exports = {
 
     obtenerPorEmail,
@@ -465,5 +508,7 @@ module.exports = {
     actualizarPasswordHash,
     existeSupabaseUID,
     obtenerPorSupabaseUID,
-    contarAdministradoresActivos
+    contarAdministradoresActivos,
+    encolarActualizacionRemota,
+    encolarEliminacionYEliminarLocal
 };
