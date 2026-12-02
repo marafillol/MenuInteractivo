@@ -75,122 +75,6 @@ router.get("/media/download", async (req, res) => {
 });
 
 
-router.post("/users/provision", async (req, res) => {
-    if (!esModoSupabase) {
-        return res.status(404).json({
-            error: "El servicio remoto no está activo."
-        });
-    }
-
-    if (!credencialValida(req)) {
-        return res.status(401).json({
-            error: "Credencial de sincronización inválida."
-        });
-    }
-
-    const { nombre, email, password, rol, activo } = req.body || {};
-
-    const nombreNormalizado = String(nombre || "").trim();
-    const emailNormalizado = String(email || "").trim().toLowerCase();
-
-    if (
-        !nombreNormalizado ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado) ||
-        typeof password !== "string" ||
-        password.length < 6 ||
-        !["admin", "editor", "consulta"].includes(rol)
-    ) {
-        return res.status(400).json({
-            error: "Los datos del usuario no son válidos."
-        });
-    }
-
-    if (!estaSupabaseAuthConfigurado) {
-        return res.status(503).json({
-            error: "La autenticación remota no está configurada."
-        });
-    }
-
-    let usuarioAuthCreado = null;
-    const cliente = obtenerClienteSupabaseAdmin();
-
-    try {
-        // Nunca vincular automáticamente una cuenta preexistente.
-        const existente = await Usuario.obtenerPorEmail(emailNormalizado);
-
-        if (existente) {
-            return res.status(409).json({
-                error: "Ya existe un perfil remoto con ese correo."
-            });
-        }
-
-        const { data, error } = await cliente.auth.admin.createUser({
-            email: emailNormalizado,
-            password,
-            email_confirm: true,
-            user_metadata: { nombre: nombreNormalizado }
-        });
-
-        if (error) {
-            if (
-                /already|registered|exists/i.test(error.message || "") ||
-                error.code === "email_exists"
-            ) {
-                return res.status(409).json({
-                    error: "Ese correo ya está registrado en Supabase Auth."
-                });
-            }
-
-            console.error(
-                "[usuarios] Error creando cuenta remota; código=",
-                error.code || "sin_codigo"
-            );
-
-            return res.status(400).json({
-                error: "No se pudo crear la cuenta remota."
-            });
-        }
-
-        usuarioAuthCreado = data?.user;
-
-        if (!usuarioAuthCreado?.id) {
-            throw new Error("Supabase no devolvió el ID del usuario.");
-        }
-
-        await Usuario.crearUsuario({
-            supabase_uid: usuarioAuthCreado.id,
-            nombre: nombreNormalizado,
-            email: emailNormalizado,
-            rol,
-            activo: activo === undefined ? 1 : activo
-        });
-
-        return res.status(201).json({
-            supabase_uid: usuarioAuthCreado.id
-        });
-
-    } catch (error) {
-        if (usuarioAuthCreado?.id) {
-            try {
-                await cliente.auth.admin.deleteUser(usuarioAuthCreado.id);
-            } catch (errorCompensacion) {
-                console.error(
-                    "[usuarios] No se pudo compensar el alta remota; código=",
-                    errorCompensacion.code || "sin_codigo"
-                );
-            }
-        }
-
-        console.error(
-            "[usuarios] Falló el alta remota; código=",
-            error.code || "sin_codigo"
-        );
-
-        return res.status(503).json({
-            error: "No se pudo completar el alta remota."
-        });
-    }
-});
 
 router.post("/users/update", async (req, res) => {
     if (!esModoSupabase) {
@@ -286,18 +170,102 @@ router.post("/users/delete", async (req, res) => {
             return res.status(502).json({ error: "No se pudo eliminar la cuenta de autenticación." });
         }
 
-        const usuario = await Usuario.obtenerPorSupabaseUID(supabase_uid);
+        // Registra la baja y elimina el perfil en una misma transacción.
+        // También funciona si el perfil ya no existe, porque conserva el tombstone.
+        await Usuario.registrarBajaRemota(supabase_uid);
 
-        // Auth y perfil ya eliminados: tratar el reintento como exitoso.
-        if (!usuario) {
-            return res.json({ eliminado: true });
-        }
-
-        await Usuario.eliminarUsuario(usuario.id_usuario);
         return res.json({ eliminado: true });
     } catch (error) {
         console.error("[usuarios] Falló eliminación remota; código=", error.code || "sin_codigo");
         return res.status(503).json({ error: "No se pudo completar la eliminación remota." });
+    }
+});
+
+router.get("/users/list", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({
+            error: "El servicio remoto no está activo."
+        });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({
+            error: "Credencial de sincronización inválida."
+        });
+    }
+
+    try {
+        // Devolver exclusivamente datos del perfil.
+        // Nunca incluir contraseñas ni hashes.
+        const usuarios = await new Promise((resolve, reject) => {
+            db.all(`
+                SELECT
+                    supabase_uid,
+                    nombre,
+                    email,
+                    rol,
+                    activo
+                FROM usuario
+                WHERE supabase_uid IS NOT NULL
+                ORDER BY id_usuario ASC
+            `, [], (error, filas) => {
+                if (error) return reject(error);
+                resolve(filas || []);
+            });
+        });
+
+        return res.json({ usuarios });
+
+    } catch (error) {
+        console.error(
+            "[usuarios] Error consultando perfiles remotos; código=",
+            error.code || "sin_codigo"
+        );
+
+        return res.status(503).json({
+            error: "No se pudieron consultar los usuarios remotos."
+        });
+    }
+});
+
+router.get("/users/deletions", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({
+            error: "El servicio remoto no está activo."
+        });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({
+            error: "Credencial de sincronización inválida."
+        });
+    }
+
+    try {
+        const bajas = await new Promise((resolve, reject) => {
+            db.all(`
+                SELECT supabase_uid
+                FROM sync_usuarios_bajas
+                ORDER BY eliminado ASC
+            `, [], (error, filas) => {
+                if (error) return reject(error);
+                resolve(filas || []);
+            });
+        });
+
+        return res.json({
+            bajas: bajas.map(fila => fila.supabase_uid)
+        });
+
+    } catch (error) {
+        console.error(
+            "[usuarios] Error consultando bajas remotas; código=",
+            error.code || "sin_codigo"
+        );
+
+        return res.status(503).json({
+            error: "No se pudieron consultar las bajas remotas."
+        });
     }
 });
 

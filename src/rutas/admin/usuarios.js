@@ -42,12 +42,7 @@ router.post(
     usuarioControlador.crearUsuario
 );
 
-router.put(
-    "/:id/provision",
-    autenticarSupabase,
-    verificarRol("admin"),
-    usuarioControlador.completarAltaRemota
-);
+
 
 router.put(
     "/:id/password",

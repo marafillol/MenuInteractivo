@@ -129,7 +129,7 @@ const crearUsuario = async (req, res) => {
                 });
             }
 
-            const nuevoUsuario = await Usuario.crearUsuarioLocal({
+            await Usuario.crearUsuarioLocal({
                 nombre: nombreNormalizado,
                 email: emailNormalizado,
                 rol,
@@ -137,45 +137,8 @@ const crearUsuario = async (req, res) => {
                 password_hash: await hashearPassword(password)
             });
 
-            let estadoRemoto = "pendiente";
-
-            try {
-                const clienteSync = require("../servicios/sincronizacion/cliente");
-
-                const supabaseUid = await clienteSync.provisionarUsuarioRemoto({
-                    nombre: nombreNormalizado,
-                    email: emailNormalizado,
-                    password,
-                    rol,
-                    activo: activo === undefined ? 1 : activo
-                });
-
-                await Usuario.vincularSupabaseUID(
-                    nuevoUsuario.id_usuario,
-                    supabaseUid
-                );
-
-                estadoRemoto = "vinculado";
-
-            } catch (errorRemoto) {
-                if (errorRemoto.status === 409) {
-                    console.warn(
-                        "[usuarios] Alta local pendiente: el correo ya existe remotamente."
-                    );
-                    estadoRemoto = "conflicto";
-                } else {
-                    console.warn(
-                        "[usuarios] Usuario guardado localmente; alta remota pendiente:",
-                        errorRemoto.message
-                    );
-                }
-            }
-
             return res.status(201).json({
-                mensaje: estadoRemoto === "vinculado"
-                    ? "Usuario creado localmente y vinculado a Supabase."
-                    : "Usuario creado localmente. El alta remota quedó pendiente.",
-                estado_remoto: estadoRemoto
+                mensaje: "Usuario creado localmente. Esta cuenta es independiente de Render."
             });
         }
 
@@ -231,82 +194,6 @@ const crearUsuario = async (req, res) => {
         return res.status(500).json({ error: "No se pudo crear el usuario." });
     }
 };
-
-
-const completarAltaRemota = async (req, res) => {
-    try {
-        if (!esModoLocal) {
-            return res.status(404).json({
-                error: "Esta operación solo está disponible en el servidor local."
-            });
-        }
-
-        const id = Number(req.params.id);
-        const password = req.body?.password;
-
-        if (!Number.isSafeInteger(id) || id <= 0 ||
-            typeof password !== "string" || password.length < 6) {
-            return res.status(400).json({
-                error: "Ingresá una contraseña válida de al menos 6 caracteres."
-            });
-        }
-
-        const usuario = await Usuario.obtenerPorId(id);
-
-        if (!usuario) {
-            return res.status(404).json({
-                error: "No se encontró el usuario."
-            });
-        }
-
-        if (!usuario.password_hash) {
-            return res.status(409).json({
-                error: "El usuario no tiene credenciales locales."
-            });
-        }
-
-        if (usuario.supabase_uid) {
-            return res.status(409).json({
-                error: "El usuario ya está vinculado a Supabase."
-            });
-        }
-
-        const clienteSync = require("../servicios/sincronizacion/cliente");
-
-        const supabaseUid = await clienteSync.provisionarUsuarioRemoto({
-            nombre: usuario.nombre,
-            email: usuario.email,
-            password,
-            rol: usuario.rol,
-            activo: usuario.activo
-        });
-
-        await Usuario.vincularSupabaseUID(id, supabaseUid);
-
-        return res.json({
-            mensaje: "El usuario fue vinculado correctamente a Supabase."
-        });
-
-    } catch (error) {
-        if (error.status === 409) {
-            return res.status(409).json({ error: error.message });
-        }
-
-        if (error.status === 400) {
-            return res.status(400).json({ error: error.message });
-        }
-
-        console.error(
-            "[usuarios] No se pudo completar el alta remota; código=",
-            error.code || "sin_codigo"
-        );
-
-        return res.status(503).json({
-            error: "No se pudo completar el alta remota. Podés intentarlo nuevamente."
-        });
-    }
-};
-
 
 const actualizarUsuario = async (req, res) => {
     try {
@@ -364,7 +251,7 @@ const actualizarUsuario = async (req, res) => {
         try {
             await Usuario.actualizarUsuario(id, datosActualizados);
 
-            // En modo local, encolar únicamente usuarios vinculados a Supabase.
+            // Los usuarios vinculados actualizan su perfil remoto.
             if (esModoLocal && usuario.supabase_uid) {
                 await Usuario.encolarActualizacionRemota(usuario.supabase_uid, {
                     nombre: datosActualizados.nombre,
@@ -373,6 +260,8 @@ const actualizarUsuario = async (req, res) => {
                     activo: datosActualizados.activo
                 });
             }
+
+
         } catch (errorBD) {
             if (cambioEmailAuth && authId) {
                 try {
@@ -446,14 +335,14 @@ const eliminarUsuario = async (req, res) => {
             });
         }
 
-        // Si la eliminación del perfil falla luego de borrar Auth, se conserva el perfil
-        // y un nuevo intento puede completar la limpieza: Auth devolverá user_not_found.
+        // Registra la baja remota y elimina el perfil en una misma transacción.
+        // Así, los equipos locales pueden conocer la eliminación aunque estén desconectados.
         try {
-            await Usuario.eliminarUsuario(id);
+            await Usuario.registrarBajaRemota(authId);
         } catch (errorBD) {
-            console.error("La identidad Auth ya se eliminó, pero no se pudo borrar el perfil; código=", errorBD.code || "sin_codigo");
+            console.error("No se pudo registrar la baja remota; código=", errorBD.code || "sin_codigo");
             return res.status(502).json({
-                error: "La cuenta de autenticación ya se eliminó, pero no se pudo eliminar el perfil. Volvé a intentar la operación para completar la limpieza."
+                error: "La cuenta de autenticación se eliminó, pero no se pudo registrar la baja del perfil. Volvé a intentar la operación para completar la sincronización."
             });
         }
 
@@ -519,8 +408,6 @@ module.exports = {
 
     eliminarUsuario,
 
-    cambiarPassword,
-
-    completarAltaRemota
+    cambiarPassword
 
 };

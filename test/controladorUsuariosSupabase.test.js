@@ -46,10 +46,12 @@ test("los endpoints administrativos de usuarios usan Supabase Auth", async (t) =
             llamadas.push({ tipo: "actualizarPerfil", id, datos });
             if (fallarActualizacionPerfil) throw new Error("fallo simulado al editar perfil");
         },
-        async eliminarUsuario(id) {
-            llamadas.push({ tipo: "eliminarPerfil", id });
-            if (fallarEliminacionPerfil) throw new Error("fallo simulado al borrar perfil");
-        },
+       async registrarBajaRemota(supabase_uid) {
+           llamadas.push({ tipo: "registrarBajaRemota", supabase_uid });
+           if (fallarEliminacionPerfil) {
+               throw new Error("fallo simulado al registrar la baja remota");
+           }
+       },
         async contarAdministradoresActivos() { return 2; }
     };
 
@@ -222,7 +224,10 @@ test("los endpoints administrativos de usuarios usan Supabase Auth", async (t) =
 
         assert.equal(res.statusCode, 502);
         assert.equal(llamadas.some((x) => x.tipo === "eliminarAuth"), true);
-        assert.equal(llamadas.some((x) => x.tipo === "eliminarPerfil"), false);
+        assert.equal(
+            llamadas.some((x) => x.tipo === "registrarBajaRemota"),
+            false
+        );
         resultadoEliminarAuth = null;
     });
 
@@ -242,8 +247,8 @@ test("los endpoints administrativos de usuarios usan Supabase Auth", async (t) =
 
         assert.equal(res.statusCode, 200);
         assert.deepEqual(
-            llamadas.filter((x) => ["eliminarAuth", "eliminarPerfil"].includes(x.tipo)).map((x) => x.tipo),
-            ["eliminarAuth", "eliminarPerfil"]
+            llamadas.filter((x) => ["eliminarAuth", "registrarBajaRemota"].includes(x.tipo)).map((x) => x.tipo),
+            ["eliminarAuth", "registrarBajaRemota"]
         );
         resultadoEliminarAuth = null;
     });
@@ -264,8 +269,8 @@ test("los endpoints administrativos de usuarios usan Supabase Auth", async (t) =
 
         assert.equal(primeraRespuesta.statusCode, 502);
         assert.deepEqual(
-            llamadas.filter((x) => ["eliminarAuth", "eliminarPerfil"].includes(x.tipo)).map((x) => x.tipo),
-            ["eliminarAuth", "eliminarPerfil"]
+            llamadas.filter((x) => ["eliminarAuth", "registrarBajaRemota"].includes(x.tipo)).map((x) => x.tipo),
+            ["eliminarAuth", "registrarBajaRemota"]
         );
 
         fallarEliminacionPerfil = false;
@@ -280,8 +285,8 @@ test("los endpoints administrativos de usuarios usan Supabase Auth", async (t) =
 
         assert.equal(segundaRespuesta.statusCode, 200);
         assert.deepEqual(
-            llamadas.filter((x) => ["eliminarAuth", "eliminarPerfil"].includes(x.tipo)).map((x) => x.tipo),
-            ["eliminarAuth", "eliminarPerfil"]
+            llamadas.filter((x) => ["eliminarAuth", "registrarBajaRemota"].includes(x.tipo)).map((x) => x.tipo),
+            ["eliminarAuth", "registrarBajaRemota"]
         );
         fallarEliminacionPerfil = false;
         resultadoEliminarAuth = null;

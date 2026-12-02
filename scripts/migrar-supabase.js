@@ -41,6 +41,10 @@ const estructuras = `
         creado TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         actualizado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS sync_usuarios_bajas (
+        supabase_uid UUID PRIMARY KEY,
+        eliminado TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS plantilla (
         id_plantilla SERIAL PRIMARY KEY,
         nombre TEXT NOT NULL,

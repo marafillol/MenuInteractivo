@@ -451,7 +451,30 @@ const contarAdministradoresActivos = ()=>{
     });
 
 };
+const registrarBajaRemota = async (supabase_uid) => {
+    if (!supabase_uid) {
+        throw new Error("No se puede registrar una baja sin supabase_uid.");
+    }
 
+    await db.withTransaction(async (consultar) => {
+        await consultar(
+            `
+            INSERT INTO sync_usuarios_bajas (supabase_uid)
+            VALUES (?)
+            ON CONFLICT (supabase_uid) DO NOTHING
+            `,
+            [supabase_uid]
+        );
+
+        await consultar(
+            `
+            DELETE FROM usuario
+            WHERE supabase_uid = ?
+            `,
+            [supabase_uid]
+        );
+    });
+};
 
 const encolarActualizacionRemota = (supabase_uid, datos) => {
     return new Promise((resolve, reject) => {
@@ -510,5 +533,6 @@ module.exports = {
     obtenerPorSupabaseUID,
     contarAdministradoresActivos,
     encolarActualizacionRemota,
-    encolarEliminacionYEliminarLocal
+    encolarEliminacionYEliminarLocal,
+    registrarBajaRemota
 };

@@ -6,6 +6,7 @@ const { esModoLocal } = require("../../config/modoServidor");
 const { obtenerIdDispositivo } = require("./dispositivo");
 const { ENTIDADES, procesarLote } = require("./protocolo");
 const { estaPreparado } = require("./esquema");
+const Usuario = require("../../modelos/usuario");
 
 const CLAVE_CURSOR = "sync.cursor.supabase";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -591,27 +592,267 @@ async function sincronizarUnaVez() {
         cursor: Number(datos.next_cursor)
     };
 }
-async function ejecutarCiclo() {
-    if (enCurso || !esModoLocal || !obtenerUrlIntercambio() || !process.env.SYNC_SHARED_SECRET) return;
-    enCurso = true;
-    try {
-        const resultado = await sincronizarUnaVez();
 
+function obtenerUrlListaUsuarios() {
+    const url = obtenerUrlIntercambio();
+    if (!url) return null;
+
+    return url.replace(/\/exchange\/?$/i, "/users/list");
+}
+
+function obtenerUrlBajasUsuarios() {
+    const url = obtenerUrlIntercambio();
+    if (!url) return null;
+
+    return url.replace(/\/exchange\/?$/i, "/users/deletions");
+}
+
+async function sincronizarBajasUsuariosRemotas() {
+    if (!esModoLocal) {
+        return { eliminados: 0 };
+    }
+
+    const url = obtenerUrlBajasUsuarios();
+    const secreto = process.env.SYNC_SHARED_SECRET;
+
+    if (!url || !secreto || secreto.length < 32) {
+        return { eliminados: 0 };
+    }
+
+    const respuesta = await fetch(url, {
+        method: "GET",
+        headers: {
+            Authorization: `Bearer ${secreto}`
+        },
+        signal: AbortSignal.timeout(15000)
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(
+            `No se pudieron consultar las bajas remotas (HTTP ${respuesta.status}).`
+        );
+    }
+
+    const resultado = await respuesta.json();
+
+    if (
+        !Array.isArray(resultado.bajas) ||
+        resultado.bajas.some(uid =>
+            typeof uid !== "string" || !UUID_RE.test(uid)
+        )
+    ) {
+        throw new Error("La respuesta de bajas remotas no tiene un formato válido.");
+    }
+
+    let eliminados = 0;
+
+    await db.withTransaction(async (consultar) => {
+        for (const uid of new Set(resultado.bajas)) {
+            const resultadoDelete = await consultar(
+                `DELETE FROM usuario WHERE supabase_uid = ?`,
+                [uid]
+            );
+
+            eliminados += Number(
+                resultadoDelete.rowCount ?? resultadoDelete.changes ?? 0
+            );
+        }
+    });
+
+    return { eliminados };
+}
+
+async function sincronizarUsuariosRemotos() {
+    if (!esModoLocal) {
+        return { creados: 0, actualizados: 0, conflictos: 0 };
+    }
+
+    const url = obtenerUrlListaUsuarios();
+    const secreto = process.env.SYNC_SHARED_SECRET;
+
+    if (!url || !secreto || secreto.length < 32) {
+        return { creados: 0, actualizados: 0, conflictos: 0 };
+    }
+
+    const respuesta = await fetch(url, {
+        method: "GET",
+        headers: {
+            Authorization: `Bearer ${secreto}`
+        },
+        signal: AbortSignal.timeout(15000)
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(
+            `No se pudieron consultar los usuarios remotos (HTTP ${respuesta.status}).`
+        );
+    }
+
+    const resultado = await respuesta.json();
+
+    if (!Array.isArray(resultado.usuarios)) {
+        throw new Error("La respuesta de usuarios remotos no tiene un formato válido.");
+    }
+
+    let creados = 0;
+    let actualizados = 0;
+    let conflictos = 0;
+
+    for (const remoto of resultado.usuarios) {
+        try {
+            const uid = String(remoto.supabase_uid || "").trim();
+            const nombre = String(remoto.nombre || "").trim();
+            const email = String(remoto.email || "").trim().toLowerCase();
+            const rol = String(remoto.rol || "").trim();
+            const activo = Number(remoto.activo) === 1 ? 1 : 0;
+
+            if (
+                !UUID_RE.test(uid) ||
+                !nombre ||
+                !email ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+                !["admin", "editor", "consulta"].includes(rol)
+            ) {
+                console.warn("[sync usuarios] Perfil remoto inválido; se omite.");
+                conflictos++;
+                continue;
+            }
+
+            const existente = await Usuario.obtenerPorSupabaseUID(uid);
+
+            if (existente) {
+                await Usuario.actualizarUsuario(
+                    existente.id_usuario,
+                    { nombre, email, rol, activo }
+                );
+
+                actualizados++;
+                continue;
+            }
+
+            // No vincular automáticamente cuentas por coincidencia de email.
+            const usuarioPorEmail = await Usuario.obtenerPorEmail(email);
+
+            if (usuarioPorEmail) {
+                console.warn(
+                    "[sync usuarios] Conflicto de email; no se vincula automáticamente:",
+                    email
+                );
+                conflictos++;
+                continue;
+            }
+
+            // Se crea únicamente el perfil local.
+            // Nunca se copia una contraseña ni un hash remoto.
+            await Usuario.crearUsuario({
+                supabase_uid: uid,
+                nombre,
+                email,
+                rol,
+                activo
+            });
+
+            creados++;
+
+        } catch (error) {
+            console.warn(
+                "[sync usuarios] No se pudo sincronizar un perfil:",
+                error.message
+            );
+            conflictos++;
+        }
+    }
+
+    return { creados, actualizados, conflictos };
+}
+
+async function ejecutarCiclo() {
+    if (
+        enCurso ||
+        !esModoLocal ||
+        !obtenerUrlIntercambio() ||
+        !process.env.SYNC_SHARED_SECRET
+    ) return;
+
+    enCurso = true;
+
+    try {
+        let hayUsuariosPendientes = false;
+
+        // 1. Primero se envían los cambios locales de usuarios.
         try {
             const usuarios = await procesarColaUsuarios();
+
             if (usuarios.procesados) {
-                console.log("[sync] Operaciones de usuarios completadas:", usuarios.procesados);
+                console.log(
+                    "[sync] Operaciones de usuarios completadas:",
+                    usuarios.procesados
+                );
             }
+
+            const pendientes = await all(
+                "SELECT COUNT(*) AS cantidad FROM cola_sync_usuarios"
+            );
+
+            hayUsuariosPendientes =
+                Number(pendientes[0]?.cantidad || 0) > 0;
+
         } catch (error) {
-            console.warn("[sync] No se pudo procesar la cola de usuarios:", error.message);
+            hayUsuariosPendientes = true;
+
+            console.warn(
+                "[sync] No se pudo procesar la cola de usuarios:",
+                error.message
+            );
         }
 
-        if (resultado.estado === "sincronizado" &&
-            (resultado.enviados || resultado.recibidos || resultado.conflictos)) {
+        // 2. Se mantiene la sincronización general de contenidos.
+        const resultado = await sincronizarUnaVez();
+
+        if (
+            resultado.estado === "sincronizado" &&
+            (resultado.enviados || resultado.recibidos || resultado.conflictos)
+        ) {
             console.log("[sync] Intercambio completado:", resultado);
         }
+
+        // 3. Solo se reciben perfiles remotos si no quedan cambios
+        // locales pendientes de enviar.
+        if (!hayUsuariosPendientes) {
+            // Primero se aplican las bajas remotas para no recrear perfiles eliminados.
+            const bajas = await sincronizarBajasUsuariosRemotas();
+
+            if (bajas.eliminados) {
+                console.log(
+                    "[sync] Perfiles remotos eliminados localmente:",
+                    bajas.eliminados
+                );
+            }
+
+            // Después se reciben los perfiles remotos que siguen vigentes.
+            const usuarios = await sincronizarUsuariosRemotos();
+
+            if (
+                usuarios.creados ||
+                usuarios.actualizados ||
+                usuarios.conflictos
+            ) {
+                console.log(
+                    "[sync] Perfiles de usuarios sincronizados:",
+                    usuarios
+                );
+            }
+        } else {
+            console.log(
+                "[sync usuarios] Se omite la recepción porque hay cambios locales pendientes."
+            );
+        }
+
     } catch (error) {
-        console.warn("[sync] Se reintentará cuando el servidor vuelva a estar disponible:", error.message);
+        console.warn(
+            "[sync] Se reintentará cuando el servidor vuelva a estar disponible:",
+            error.message
+        );
     } finally {
         enCurso = false;
     }
@@ -642,49 +883,6 @@ function obtenerUrlUsuarios(operacion) {
 
     const accion = operacion === "actualizar" ? "update" : "delete";
     return url.replace(/\/exchange\/?$/i, `/users/${accion}`);
-}
-
-
-function obtenerUrlProvisionUsuarios() {
-    const url = obtenerUrlIntercambio();
-    if (!url) return null;
-
-    return url.replace(/\/exchange\/?$/i, "/users/provision");
-}
-
-async function provisionarUsuarioRemoto(datos) {
-    const url = obtenerUrlProvisionUsuarios();
-    const secreto = process.env.SYNC_SHARED_SECRET;
-
-    if (!url || !secreto) {
-        throw new Error("No está configurada la conexión con el servidor remoto.");
-    }
-
-    const respuesta = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${secreto}`
-        },
-        body: JSON.stringify(datos),
-        signal: AbortSignal.timeout(10000)
-    });
-
-    const resultado = await respuesta.json().catch(() => ({}));
-
-    if (!respuesta.ok) {
-        const error = new Error(
-            resultado.error || "No se pudo crear el usuario remoto."
-        );
-        error.status = respuesta.status;
-        throw error;
-    }
-
-    if (!resultado.supabase_uid) {
-        throw new Error("El servidor remoto no devolvió el identificador del usuario.");
-    }
-
-    return resultado.supabase_uid;
 }
 
 
@@ -781,6 +979,7 @@ module.exports = {
     sincronizarUnaVez,
     iniciarSincronizacionAutomatica,
     detenerSincronizacionAutomatica,
-    provisionarUsuarioRemoto,
-    procesarColaUsuarios
+    procesarColaUsuarios,
+    sincronizarUsuariosRemotos,
+    sincronizarBajasUsuariosRemotas
 };
