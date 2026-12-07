@@ -449,7 +449,8 @@ router.post("/exchange", async (req, res) => {
                 acknowledged: lote.confirmados,
                 rejected: lote.rechazados,
                 events: eventosSalientes,
-                next_cursor: nextCursor
+                next_cursor: nextCursor,
+                aplicados: lote.aplicados
             };
         });
 
