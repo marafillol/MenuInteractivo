@@ -2,6 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const { createHash } = require("node:crypto");
 const { esModoSupabase } = require("../config/modoServidor");
+const cachePublica = require("../servicios/cachePublica");
 const db = require("../database");
 const { secretoValido, ENTIDADES, procesarLote } = require("../servicios/sincronizacion/protocolo");
 const { estaPreparado } = require("../servicios/sincronizacion/esquema");
@@ -451,6 +452,16 @@ router.post("/exchange", async (req, res) => {
                 next_cursor: nextCursor
             };
         });
+
+        if (resultado.aplicados.length > 0) {
+            await cachePublica.actualizarCachePublica([
+                "fichas",
+                "menus",
+                "etiquetas"
+            ]);
+        }
+
+        delete resultado.aplicados;
 
         return res.json(resultado);
     } catch (error) {

@@ -599,6 +599,7 @@ async function guardarEventoRecibido(consultar, evento) {
 async function procesarLote(consultar, eventos, opciones) {
     const confirmados = [];
     const rechazados = [];
+    const aplicados = [];
 
     for (let i = 0; i < eventos.length; i++) {
         const evento = eventos[i];
@@ -619,6 +620,9 @@ async function procesarLote(consultar, eventos, opciones) {
                 resultado.estado === "conflicto"
             ) {
                 confirmados.push(evento.evento_id);
+            }
+            if (resultado.estado === "aplicado") {
+                aplicados.push(evento.evento_id);
             }
 
             if (
@@ -650,7 +654,7 @@ async function procesarLote(consultar, eventos, opciones) {
         }
     }
 
-    return { confirmados, rechazados };
+    return { confirmados, rechazados, aplicados };
 }
 
 
