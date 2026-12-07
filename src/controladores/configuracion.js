@@ -17,9 +17,269 @@ const estiloAdminPredeterminado = {
 
 const colorValido = (color) =>
     /^#[0-9a-fA-F]{6}$/.test(color || "");
+// Apariencia original de las tarjetas del menú general.
+// Estos valores son los predeterminados oficiales y no se guardan
+// en la base de datos mientras no exista una personalización.
+const aparienciaGeneralPredeterminada = {
+    colorFondo: "#041018",
+    colorBorde: "#C5A46D",
+    colorTexto: "#EEE9DC",
+    forma: "rectangular",
+    columnas: 0
+};
 
-let estiloVisitanteEnCache = null;
-let promesaCargaEstiloVisitante = null;
+const formasGeneralesPermitidas = [
+    "rectangular",
+    "cuadrada",
+    "redondeada"
+];
+
+const obtenerAparienciaGeneral = async () => {
+    const personalizada = await Configuracion.obtener(
+        "apariencia_general_personalizada"
+    );
+
+    if (!personalizada) {
+        return {
+            ...aparienciaGeneralPredeterminada,
+            personalizada: false
+        };
+    }
+
+    try {
+        const recibida = JSON.parse(personalizada);
+
+        return {
+            colorFondo: colorValido(recibida.colorFondo)
+                ? recibida.colorFondo
+                : aparienciaGeneralPredeterminada.colorFondo,
+
+            colorBorde: colorValido(recibida.colorBorde)
+                ? recibida.colorBorde
+                : aparienciaGeneralPredeterminada.colorBorde,
+
+            colorTexto: colorValido(recibida.colorTexto)
+                ? recibida.colorTexto
+                : aparienciaGeneralPredeterminada.colorTexto,
+
+            forma: formasGeneralesPermitidas.includes(recibida.forma)
+                ? recibida.forma
+                : aparienciaGeneralPredeterminada.forma,
+
+            columnas: Number.isInteger(recibida.columnas) &&
+                recibida.columnas >= 1 &&
+                recibida.columnas <= 6
+                ? recibida.columnas
+                : aparienciaGeneralPredeterminada.columnas,
+
+            personalizada: true
+        };
+    } catch (error) {
+        return {
+            ...aparienciaGeneralPredeterminada,
+            personalizada: false
+        };
+    }
+};
+
+// =======================================================
+// TEXTOS GENERALES DEL EXPLORADOR
+// =======================================================
+
+const textosGeneralesPredeterminados = {
+    encabezadoSuperior: "ARCHIVO HISTÓRICO · 1982",
+    tituloPrincipal: "MALVINAS ARGENTINAS",
+    subtitulo: "VETERANOS · MEMORIA · HISTORIA · HOMENAJE",
+
+
+    botonIndice: "ÍNDICE",
+    tituloIndice: "Índice de veteranos",
+    tituloEtiquetas: "ETIQUETAS",
+    etiquetaIndice: "ARCHIVO",
+    indiceVacio: "El índice de veteranos aparecerá aquí.",
+    menusVacios: "No hay menús disponibles.",
+
+    botonBuscar: "BUSCAR",
+    tituloBuscador: "Buscar veterano",
+    etiquetaBuscador: "CONSULTA DE ARCHIVO",
+    placeholderBuscador: "Escriba el nombre del veterano...",
+
+    identificadorFicha: "ARCHIVO",
+    botonVerFicha: "VER FICHA",
+    fichasVacias: "No se encontraron fichas.",
+
+    tituloHistoria: "Historia completa",
+    tituloMaterial: "Material fotográfico",
+    tituloRelacionadas: "Fichas relacionadas",
+    botonCerrarFicha: "Cerrar ficha",
+
+    organismoHistoria: "Museo Malvinas · Archivo Historico",
+    pieHistoria: "Archivo Historico Digital"
+};
+
+const obtenerTextosGenerales = async () => {
+    const guardados = await Configuracion.obtener("textos_generales");
+
+    if (!guardados) {
+        return { ...textosGeneralesPredeterminados };
+    }
+
+    try {
+        const recibidos = JSON.parse(guardados);
+
+        return Object.fromEntries(
+            Object.entries(textosGeneralesPredeterminados).map(
+                ([clave, valor]) => [
+                    clave,
+                    typeof recibidos[clave] === "string"
+                        ? recibidos[clave]
+                        : valor
+                ]
+            )
+        );
+    } catch (error) {
+        return { ...textosGeneralesPredeterminados };
+    }
+};
+
+const obtenerTextosGeneralesPublicos = async (req, res) => {
+    try {
+        return res.json(await obtenerTextosGenerales());
+    } catch (error) {
+        console.error("Error al obtener los textos generales:", error.message);
+
+        return res.status(500).json({
+            error: "No se pudieron obtener los textos generales."
+        });
+    }
+};
+
+
+const guardarTextosGenerales = async (req, res) => {
+    try {
+        const recibidos = req.body || {};
+
+        // Recuperar los textos actuales para conservar
+        // todas las propiedades que no se estén modificando.
+        const actuales = await obtenerTextosGenerales();
+
+        const textos = Object.fromEntries(
+            Object.entries(textosGeneralesPredeterminados).map(
+                ([clave, valor]) => [
+                    clave,
+                    typeof recibidos[clave] === "string"
+                        ? recibidos[clave].trim()
+                        : actuales[clave] ?? valor
+                ]
+            )
+        );
+
+        await Configuracion.guardar(
+            "textos_generales",
+            JSON.stringify(textos)
+        );
+
+        return res.json(textos);
+    } catch (error) {
+        console.error("Error al guardar los textos generales:", error.message);
+
+        return res.status(500).json({
+            error: "No se pudieron guardar los textos generales."
+        });
+    }
+};
+
+const restaurarTextosGenerales = async (req, res) => {
+    try {
+        await Configuracion.eliminar("textos_generales");
+
+        return res.json({
+            ...textosGeneralesPredeterminados
+        });
+    } catch (error) {
+        console.error(
+            "Error al restaurar los textos generales:",
+            error.message
+        );
+
+        return res.status(500).json({
+            error: "No se pudieron restaurar los textos originales."
+        });
+    }
+};
+
+const obtenerAparienciaGeneralPublica = async (req, res) => {
+    try {
+        return res.json(await obtenerAparienciaGeneral());
+    } catch (error) {
+        console.error("Error al obtener la apariencia general:", error.message);
+        return res.status(500).json({
+            error: "No se pudo obtener la apariencia general."
+        });
+    }
+};
+
+const guardarAparienciaGeneral = async (req, res) => {
+    try {
+        const recibida = req.body || {};
+
+        const apariencia = {
+            colorFondo: colorValido(recibida.colorFondo)
+                ? recibida.colorFondo
+                : aparienciaGeneralPredeterminada.colorFondo,
+
+            colorBorde: colorValido(recibida.colorBorde)
+                ? recibida.colorBorde
+                : aparienciaGeneralPredeterminada.colorBorde,
+
+            colorTexto: colorValido(recibida.colorTexto)
+                ? recibida.colorTexto
+                : aparienciaGeneralPredeterminada.colorTexto,
+
+            forma: formasGeneralesPermitidas.includes(recibida.forma)
+                ? recibida.forma
+                : aparienciaGeneralPredeterminada.forma,
+
+            columnas: Number.isInteger(recibida.columnas) &&
+                recibida.columnas >= 1 &&
+                recibida.columnas <= 6
+                ? recibida.columnas
+                : aparienciaGeneralPredeterminada.columnas
+        };
+
+        await Configuracion.guardar(
+            "apariencia_general_personalizada",
+            JSON.stringify(apariencia)
+        );
+
+        return res.json({
+            ...apariencia,
+            personalizada: true
+        });
+    } catch (error) {
+        console.error("Error al guardar la apariencia general:", error.message);
+        return res.status(500).json({
+            error: "No se pudo guardar la apariencia general."
+        });
+    }
+};
+
+const restaurarAparienciaGeneral = async (req, res) => {
+    try {
+        await Configuracion.eliminar("apariencia_general_personalizada");
+
+        return res.json({
+            ...aparienciaGeneralPredeterminada,
+            personalizada: false
+        });
+    } catch (error) {
+        console.error("Error al restaurar la apariencia general:", error.message);
+        return res.status(500).json({
+            error: "No se pudo restaurar la apariencia original."
+        });
+    }
+};
+
 
 const obtenerConfiguracion = async (clave, valoresPredeterminados) => {
     const valor = await Configuracion.obtener(clave);
@@ -74,18 +334,7 @@ const obtenerConfiguracionVisitante = async () => {
 
 const obtenerEstiloVisitante = async (req, res) => {
     try {
-        if (estiloVisitanteEnCache !== null) {
-            return res.json(estiloVisitanteEnCache);
-        }
-
-        if (!promesaCargaEstiloVisitante) {
-            promesaCargaEstiloVisitante =
-                obtenerConfiguracionVisitante();
-        }
-
-        const configuracion = await promesaCargaEstiloVisitante;
-
-        estiloVisitanteEnCache = configuracion;
+        const configuracion = await obtenerConfiguracionVisitante();
 
         return res.json(configuracion);
     } catch (error) {
@@ -97,8 +346,6 @@ const obtenerEstiloVisitante = async (req, res) => {
         return res.status(500).json({
             error: "No se pudo obtener la configuración."
         });
-    } finally {
-        promesaCargaEstiloVisitante = null;
     }
 };
 
@@ -161,7 +408,7 @@ const guardarEstiloVisitante = async (req, res) => {
             JSON.stringify(configuracion)
         );
 
-        estiloVisitanteEnCache = configuracion;
+
 
         return res.json(configuracion);
     } catch (error) {
@@ -229,5 +476,13 @@ module.exports = {
     obtenerEstiloVisitante,
     guardarEstiloVisitante,
     obtenerEstiloAdmin,
-    guardarEstiloAdmin
+    guardarEstiloAdmin,
+
+    obtenerAparienciaGeneralPublica,
+    guardarAparienciaGeneral,
+    restaurarAparienciaGeneral,
+
+    obtenerTextosGeneralesPublicos,
+    guardarTextosGenerales,
+    restaurarTextosGenerales
 };

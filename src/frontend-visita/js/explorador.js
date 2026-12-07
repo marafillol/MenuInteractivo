@@ -18,6 +18,195 @@ let menuActivoExplorador = null;
 let solicitudIndice = 0;
 
 // =======================================================
+// ADAPTACIÓN RESPONSIVE DE COLUMNAS
+// =======================================================
+
+let observadorColumnasFichas = null;
+let contenedorObservadoColumnasFichas = null;
+
+// =======================================================
+// TEXTOS DEL EXPLORADOR
+// =======================================================
+
+let textosGeneralesExplorador = {};
+
+async function cargarTextosGeneralesExplorador() {
+    try {
+        const respuesta = await fetch(
+            "/api/public/configuracion/textos-generales",
+            { cache: "no-store" }
+        );
+
+        if (!respuesta.ok) {
+            throw new Error(`HTTP ${respuesta.status}`);
+        }
+
+        const textos = await respuesta.json();
+
+        if (
+            !textos ||
+            typeof textos !== "object" ||
+            Array.isArray(textos)
+        ) {
+            throw new Error("La API devolvió textos inválidos.");
+        }
+
+        textosGeneralesExplorador = textos;
+
+    } catch (error) {
+        console.error(
+            "[explorador] No se pudieron cargar los textos generales:",
+            error
+        );
+    }
+}
+
+// =======================================================
+// APARIENCIA DE LA VENTANA DEL EXPLORADOR
+// =======================================================
+
+let aparienciaVentanaGeneral = null;
+let solicitudAparienciaVentana = 0;
+
+const obtenerAparienciaVentanaGeneral = async () => {
+    if (aparienciaVentanaGeneral) {
+        return aparienciaVentanaGeneral;
+    }
+
+    const respuesta = await fetch(
+        "/api/public/configuracion/apariencia-explorador"
+    );
+
+    const resultado = await respuesta.json();
+
+    if (!respuesta.ok) {
+        throw new Error(
+            resultado.error || "No se pudo obtener la apariencia general."
+        );
+    }
+
+    aparienciaVentanaGeneral = resultado;
+
+    return resultado;
+};
+
+function aplicarEstilosVentanaExplorador(apariencia, personalizada) {
+    const pantalla = document.querySelector(".pantalla-veteranos");
+
+    if (!pantalla) return;
+
+    const propiedades = [
+        "--ventana-color-panel",
+        "--ventana-color-texto",
+        "--ventana-color-acento",
+        "--ventana-fondo-imagen"
+    ];
+
+    propiedades.forEach(propiedad => {
+        pantalla.style.removeProperty(propiedad);
+    });
+
+    pantalla.classList.remove("apariencia-ventana-personalizada");
+
+    if (!personalizada || !apariencia) {
+        return;
+    }
+
+    const colorValido = color =>
+        typeof color === "string" &&
+        /^#[0-9a-fA-F]{6}$/.test(color);
+
+
+    if (colorValido(apariencia.colorPanel)) {
+        pantalla.style.setProperty(
+            "--ventana-color-panel",
+            apariencia.colorPanel
+        );
+    }
+
+    if (colorValido(apariencia.colorTexto)) {
+        pantalla.style.setProperty(
+            "--ventana-color-texto",
+            apariencia.colorTexto
+        );
+    }
+
+    if (colorValido(apariencia.colorAcento)) {
+        pantalla.style.setProperty(
+            "--ventana-color-acento",
+            apariencia.colorAcento
+        );
+    }
+
+    if (
+        typeof apariencia.fondoImagen === "string" &&
+        apariencia.fondoImagen.trim() !== ""
+    ) {
+        const fondo = apariencia.fondoImagen.trim();
+
+        const urlValida =
+            /^https?:\/\/[^\s"'<>]+$/i.test(fondo) ||
+            /^\/?imagenes\/configuracion\/[a-zA-Z0-9._-]+$/.test(fondo);
+
+        if (urlValida) {
+            const rutaFondo = /^https?:\/\//i.test(fondo)
+                ? fondo
+                : `/${fondo.replace(/^\/+/, "")}`;
+
+            pantalla.style.setProperty(
+                "--ventana-fondo-imagen",
+                `url(${JSON.stringify(rutaFondo)})`
+            );
+        }
+    }
+
+    pantalla.classList.add("apariencia-ventana-personalizada");
+}
+
+async function aplicarAparienciaVentanaMenu(menu = null) {
+    const solicitudActual = ++solicitudAparienciaVentana;
+
+    try {
+        let apariencia;
+        let personalizada = false;
+
+        const heredaVentanaExplorador =
+            menu?.plantilla?.usarAparienciaGeneralExplorador ??
+            menu?.plantilla?.usarAparienciaGeneral ??
+            true;
+
+        if (menu && !heredaVentanaExplorador) {
+            const propiaPlantilla = menu.plantilla?.ventana;
+
+            if (propiaPlantilla) {
+                apariencia = propiaPlantilla;
+                personalizada = true;
+            } else {
+                apariencia = await obtenerAparienciaVentanaGeneral();
+                personalizada = apariencia.personalizada === true;
+            }
+        } else {
+            apariencia = await obtenerAparienciaVentanaGeneral();
+            personalizada = apariencia.personalizada === true;
+        }
+
+        if (solicitudActual !== solicitudAparienciaVentana) {
+            return;
+        }
+
+        aplicarEstilosVentanaExplorador(
+            apariencia,
+            personalizada
+        );
+    } catch (error) {
+        console.error(
+            "No se pudo aplicar la apariencia de la ventana:",
+            error
+        );
+    }
+}
+
+// =======================================================
 // ACTUALIZACIÓN AUTOMÁTICA DE FICHAS
 // =======================================================
 
@@ -31,6 +220,24 @@ let etiquetaActivaExplorador = null;
 // al instante (eager) y la vista espera a que estén listas; el resto
 // queda en "lazy" para no bajar cientos de imágenes de golpe.
 const FICHAS_PRIMERA_PANTALLA = 12;
+
+// =======================================================
+// APARIENCIA DEL MENÚ GENERAL
+// =======================================================
+
+const APARIENCIA_GENERAL_PREDETERMINADA = {
+    colorFondo: "#041018",
+    colorBorde: "#C5A46D",
+    colorTexto: "#EEE9DC",
+    forma: "rectangular",
+    columnas: 0
+};
+
+let aparienciaGeneralExplorador = {
+    ...APARIENCIA_GENERAL_PREDETERMINADA
+};
+
+let aparienciaGeneralPersonalizada = false;
 
 
 
@@ -499,7 +706,8 @@ async function cargarFichasExplorador() {
         ] = await Promise.all([
             fetch("/api/public/fichas"),
             fetch("/api/public/menus"),
-            fetch("/api/public/etiquetas")
+            fetch("/api/public/etiquetas"),
+            cargarTextosGeneralesExplorador()
         ]);
 
         console.log(
@@ -601,6 +809,9 @@ async function cargarFichasExplorador() {
         mostrarTodasLasFichas();
         renderizarIndice();
         actualizarMensajeCentral();
+        // La apariencia se carga en segundo plano.
+        // Si falla, se conserva el diseño original.
+        cargarAparienciaGeneralExplorador();
 
     }
     catch (error) {
@@ -627,6 +838,71 @@ async function cargarFichasExplorador() {
 
     }
 
+}
+function obtenerTextosActivosExplorador() {
+    if (menuActivoExplorador === null) {
+        return textosGeneralesExplorador;
+    }
+
+    const menu = menusExplorador.find(
+        elemento =>
+            Number(elemento.id_menu) ===
+            Number(menuActivoExplorador)
+    );
+
+    const plantilla = menu?.plantilla;
+
+    const heredaTextosGenerales =
+        plantilla?.usarTextosGenerales ??
+        plantilla?.usarAparienciaGeneral ??
+        true;
+
+    if (!plantilla || heredaTextosGenerales) {
+        return textosGeneralesExplorador;
+    }
+
+    return {
+        ...textosGeneralesExplorador,
+        ...(plantilla.textos || {})
+    };
+}
+
+
+// =======================================================
+// ACTUALIZAR TEXTOS DEL ENCABEZADO
+// =======================================================
+
+function actualizarTextosEncabezadoExplorador() {
+    const textos = obtenerTextosActivosExplorador();
+
+    const elementos = {
+        textoEncabezadoSuperior: textos.encabezadoSuperior,
+        textoTituloPrincipal: textos.tituloPrincipal,
+        textoSubtitulo: textos.subtitulo,
+        textoBotonIndice: textos.botonIndice,
+        textoBotonBuscar: textos.botonBuscar,
+        textoEtiquetaIndice: textos.etiquetaIndice,
+        textoTituloIndice: textos.tituloIndice,
+        textoTituloBuscador: textos.tituloBuscador,
+        textoEtiquetaBuscador: textos.etiquetaBuscador
+    };
+
+    Object.entries(elementos).forEach(([id, valor]) => {
+        const elemento = document.getElementById(id);
+
+        if (elemento && typeof valor === "string") {
+            elemento.textContent = valor;
+        }
+    });
+
+    const campoBusqueda = document.getElementById("buscador");
+
+    if (
+        campoBusqueda &&
+        typeof textos.placeholderBuscador === "string"
+    ) {
+        campoBusqueda.placeholder = textos.placeholderBuscador;
+    }
 }
 
 // =======================================================
@@ -698,6 +974,182 @@ async function actualizarFichasExplorador() {
     }
 }
 
+
+// =======================================================
+// CARGAR APARIENCIA DEL MENÚ GENERAL
+// =======================================================
+
+async function cargarAparienciaGeneralExplorador() {
+    try {
+        const respuesta = await fetch(
+            "/api/public/configuracion/apariencia-general",
+            { cache: "no-store" }
+        );
+
+        if (!respuesta.ok) {
+            throw new Error(`HTTP ${respuesta.status}`);
+        }
+
+        const recibida = await respuesta.json();
+        aparienciaGeneralPersonalizada =
+            recibida.personalizada === true;
+
+        const colorValido = color =>
+            /^#[0-9a-fA-F]{6}$/.test(color || "");
+
+        const formasPermitidas = [
+            "rectangular",
+            "cuadrada",
+            "redondeada"
+        ];
+
+        aparienciaGeneralExplorador = {
+            colorFondo: colorValido(recibida.colorFondo)
+                ? recibida.colorFondo
+                : APARIENCIA_GENERAL_PREDETERMINADA.colorFondo,
+
+            colorBorde: colorValido(recibida.colorBorde)
+                ? recibida.colorBorde
+                : APARIENCIA_GENERAL_PREDETERMINADA.colorBorde,
+
+            colorTexto: colorValido(recibida.colorTexto)
+                ? recibida.colorTexto
+                : APARIENCIA_GENERAL_PREDETERMINADA.colorTexto,
+
+            forma: formasPermitidas.includes(recibida.forma)
+                ? recibida.forma
+                : APARIENCIA_GENERAL_PREDETERMINADA.forma,
+
+            columnas: Number.isInteger(recibida.columnas) &&
+                recibida.columnas >= 0 &&
+                recibida.columnas <= 6
+                ? recibida.columnas
+                : APARIENCIA_GENERAL_PREDETERMINADA.columnas
+        };
+
+        // Si seguimos en TODOS, actualizar las tarjetas visibles.
+        if (menuActivoExplorador === null) {
+            const buscador = document.getElementById("buscador");
+            const termino = buscador?.value || "";
+
+            if (etiquetaActivaExplorador !== null) {
+                await mostrarFichasPorEtiqueta(
+                    etiquetaActivaExplorador
+                );
+            } else if (termino.trim()) {
+                filtrarFichasExplorador(termino);
+            } else {
+                mostrarTodasLasFichas();
+            }
+        }
+
+    } catch (error) {
+        console.warn(
+            "[explorador] No se pudo cargar la apariencia general. Se utilizará la original.",
+            error
+        );
+    }
+}
+
+
+// =======================================================
+// APLICAR APARIENCIA DEL MENÚ GENERAL
+// =======================================================
+
+function aplicarAparienciaGeneralAlContenedor(contenedor) {
+    const apariencia = aparienciaGeneralExplorador;
+
+    contenedor.classList.add("con-apariencia-general");
+    contenedor.dataset.aparienciaGeneralPersonalizada =
+        String(aparienciaGeneralPersonalizada);
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-fondo",
+        apariencia.colorFondo
+    );
+
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-fondo",
+        apariencia.colorFondo
+    );
+
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-borde",
+        apariencia.colorBorde
+    );
+
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-texto",
+        apariencia.colorTexto
+    );
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-borde",
+        apariencia.colorBorde
+    );
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-texto",
+        apariencia.colorTexto
+    );
+
+    contenedor.style.setProperty(
+        "--apariencia-general-columnas",
+        apariencia.columnas === 0
+            ? "auto-fill"
+            : String(apariencia.columnas)
+    );
+
+    contenedor.dataset.formaAparienciaGeneral =
+        apariencia.forma;
+
+    contenedor.dataset.columnasAparienciaGeneral =
+        String(apariencia.columnas);
+}
+
+
+// =======================================================
+// LIMPIAR APARIENCIA DEL MENÚ GENERAL
+// =======================================================
+
+function limpiarAparienciaGeneralDelContenedor(contenedor) {
+
+    contenedor.classList.remove("con-apariencia-general");
+
+    contenedor.style.removeProperty(
+        "--apariencia-general-color-fondo"
+    );
+
+    document.documentElement.style.removeProperty(
+        "--apariencia-general-color-fondo"
+    );
+
+    document.documentElement.style.removeProperty(
+        "--apariencia-general-color-borde"
+    );
+
+    document.documentElement.style.removeProperty(
+        "--apariencia-general-color-texto"
+    );
+
+    contenedor.style.removeProperty(
+        "--apariencia-general-color-borde"
+    );
+
+    contenedor.style.removeProperty(
+        "--apariencia-general-color-texto"
+    );
+
+    contenedor.style.removeProperty(
+        "--apariencia-general-columnas"
+    );
+
+    delete contenedor.dataset.formaAparienciaGeneral;
+    delete contenedor.dataset.columnasAparienciaGeneral;
+    delete contenedor.dataset.aparienciaGeneralPersonalizada;
+}
+
+
 // =======================================================
 // NORMALIZAR FICHA
 // =======================================================
@@ -759,6 +1211,10 @@ function mostrarTodasLasFichas() {
         elemento =>
             Number(elemento.id_menu) ===
             Number(menuActivoExplorador)
+    );
+
+    aplicarAparienciaVentanaMenu(
+        menuActivoExplorador === null ? null : menu
     );
 
     const fichasOrdenadas = menuActivoExplorador === null
@@ -928,12 +1384,166 @@ function normalizarTexto(texto) {
 
 }
 
+
+// =======================================================
+// ADAPTAR COLUMNAS SEGÚN EL ESPACIO DISPONIBLE
+// =======================================================
+
+
+function ajustarColumnasFichas(contenedor, anchoDisponible) {
+
+    if (!contenedor || anchoDisponible <= 0) {
+        return;
+    }
+
+    const estilos = getComputedStyle(contenedor);
+
+    const separacion = parseFloat(estilos.columnGap) || 22;
+
+    const anchoMinimoFicha = 225;
+    const anchoMaximoFicha = 320;
+    const anchoObjetivoFicha = 270;
+
+    const columnasMaximasPorEspacio = Math.max(
+        1,
+        Math.floor(
+            (anchoDisponible + separacion) /
+            (anchoMinimoFicha + separacion)
+        )
+    );
+
+    const columnasMinimasPorEspacio = Math.max(
+        1,
+        Math.floor(
+            (anchoDisponible + separacion) /
+            (anchoMaximoFicha + separacion)
+        )
+    );
+
+    const maximo = Math.min(
+        6,
+        columnasMaximasPorEspacio
+    );
+
+    const minimo = Math.min(
+        maximo,
+        columnasMinimasPorEspacio
+    );
+
+    const configuradas = Number(
+        contenedor.dataset.columnasConfiguradasFicha || 0
+    );
+
+    let columnasEfectivas;
+
+    if (configuradas > 0) {
+
+        // Respetar la cantidad configurada.
+        // Solo reducirla si no entra en el espacio disponible.
+        columnasEfectivas = Math.min(
+            maximo,
+            configuradas
+        );
+
+    } else {
+
+        // En automático se busca un tamaño equilibrado.
+        const objetivo = Math.round(
+            (anchoDisponible + separacion) /
+            (anchoObjetivoFicha + separacion)
+        );
+
+        columnasEfectivas = Math.max(
+            minimo,
+            Math.min(maximo, objetivo)
+        );
+    }
+
+    contenedor.dataset.columnasEfectivasFicha =
+        String(columnasEfectivas);
+
+    contenedor.dataset.columnasFicha =
+        String(columnasEfectivas);
+
+    contenedor.style.gridTemplateColumns =
+        `repeat(${columnasEfectivas}, minmax(0, 1fr))`;
+}
+
+
+// =======================================================
+// OBSERVAR CAMBIOS DE TAMAÑO DEL CONTENEDOR
+// =======================================================
+
+function observarAdaptacionColumnasFichas(contenedor) {
+
+    if (!contenedor) {
+        return;
+    }
+
+    if (!observadorColumnasFichas) {
+
+        if (!("ResizeObserver" in window)) {
+            console.warn(
+                "[explorador] ResizeObserver no está disponible."
+            );
+            return;
+        }
+
+        observadorColumnasFichas = new ResizeObserver(
+            entradas => {
+
+                for (const entrada of entradas) {
+
+                    if (
+                        entrada.target !==
+                        contenedorObservadoColumnasFichas
+                    ) {
+                        continue;
+                    }
+
+                    ajustarColumnasFichas(
+                        entrada.target,
+                        entrada.contentRect.width
+                    );
+                }
+            }
+        );
+    }
+
+    if (
+        contenedorObservadoColumnasFichas !== contenedor
+    ) {
+
+        if (contenedorObservadoColumnasFichas) {
+            observadorColumnasFichas.unobserve(
+                contenedorObservadoColumnasFichas
+            );
+        }
+
+        contenedorObservadoColumnasFichas = contenedor;
+
+        observadorColumnasFichas.observe(contenedor);
+    }
+
+    // Primer cálculo inmediato, sin esperar al observador.
+    const estilos = getComputedStyle(contenedor);
+
+    const paddingHorizontal =
+        (parseFloat(estilos.paddingLeft) || 0) +
+        (parseFloat(estilos.paddingRight) || 0);
+
+    ajustarColumnasFichas(
+        contenedor,
+        contenedor.clientWidth - paddingHorizontal
+    );
+}
 // =======================================================
 // RENDERIZAR RESULTADOS
 // =======================================================
 
 function renderizarResultados(resultados, opciones = {}) {
 
+    actualizarTextosEncabezadoExplorador();
     const inicioRenderizado = performance.now();
 
     const contenedor =
@@ -950,23 +1560,58 @@ function renderizarResultados(resultados, opciones = {}) {
         return;
     }
 
-    aplicarPlantillaAlContenedor(
-        contenedor,
-        opciones.plantilla || null
-    );
+
+    // Eliminar la distribución anterior antes de aplicar
+    // la apariencia del menú que se está mostrando.
+    contenedor.style.removeProperty("grid-template-columns");
+
+    const heredaAparienciaGeneralFichas =
+        menuActivoExplorador === null ||
+        (
+            opciones.plantilla?.usarAparienciaGeneralFichas ??
+            opciones.plantilla?.usarAparienciaGeneral ??
+            true
+        );
+
+    if (heredaAparienciaGeneralFichas) {
+        aplicarPlantillaAlContenedor(contenedor, null);
+        aplicarAparienciaGeneralAlContenedor(contenedor);
+    } else {
+        limpiarAparienciaGeneralDelContenedor(contenedor);
+
+        aplicarPlantillaAlContenedor(
+            contenedor,
+            opciones.plantilla || null
+        );
+    }
+
+    // Conservar la cantidad elegida en la configuración.
+    const columnasConfiguradas =
+        heredaAparienciaGeneralFichas
+            ? contenedor.dataset.columnasAparienciaGeneral
+            : contenedor.dataset.columnasFicha;
+
+    contenedor.dataset.columnasConfiguradasFicha =
+        String(Number(columnasConfiguradas) || 0);
+
+    // Adaptar la grilla al ancho real disponible.
+    observarAdaptacionColumnasFichas(contenedor);
 
     if (
         !Array.isArray(resultados) ||
         resultados.length === 0
     ) {
 
-        contenedor.innerHTML = `
-            <div class="estado-explorador">
-                <span>
-                    No se encontraron fichas.
-                </span>
-            </div>
-        `;
+        const estado = document.createElement("div");
+        estado.className = "estado-explorador";
+
+        const mensaje = document.createElement("span");
+        mensaje.textContent =
+            obtenerTextosActivosExplorador().fichasVacias ||
+            "No se encontraron fichas.";
+
+        estado.appendChild(mensaje);
+        contenedor.replaceChildren(estado);
 
         return;
     }
@@ -1049,25 +1694,11 @@ function crearTarjetaDesdeFicha(ficha, indice = Infinity) {
         "numeroFicha";
 
     numero.textContent =
-        `EXP. Nº ${ficha.id_ficha}`;
+        obtenerTextosActivosExplorador().identificadorFicha ?? "ARCHIVO";
 
     cabecera.appendChild(numero);
     tarjeta.appendChild(cabecera);
 
-    // Textos curvos: solamente para fichas circulares
-    if (
-        document.querySelector(
-            "#contenedorFichas.con-plantilla[data-forma-ficha='circular']"
-        )
-    ) {
-        const textoSuperior = crearTextoCurvo(
-            `EXP. Nº ${ficha.id_ficha}`,
-            `expediente-${ficha.id_ficha}`,
-            "superior"
-        );
-
-        tarjeta.appendChild(textoSuperior);
-    }
 
 
     // Imagen
@@ -1126,21 +1757,7 @@ function crearTarjetaDesdeFicha(ficha, indice = Infinity) {
     titulo.className = "tituloCurvoFicha";
     titulo.textContent = obtenerNombreFicha(ficha);
 
-    if (
-        document.querySelector(
-            "#contenedorFichas.con-plantilla[data-forma-ficha='circular']"
-        )
-    ) {
-        const tituloCurvo = crearTextoCurvo(
-            obtenerNombreFicha(ficha),
-            `titulo-${ficha.id_ficha}`,
-            "titulo"
-        );
-
-        tarjeta.appendChild(tituloCurvo);
-    } else {
-        informacion.appendChild(titulo);
-    }
+    informacion.appendChild(titulo);
 
     // Campos de la plantilla
     const campos =
@@ -1170,23 +1787,9 @@ function crearTarjetaDesdeFicha(ficha, indice = Infinity) {
         "pieFicha";
 
     pie.textContent =
-        "VER FICHA";
+        obtenerTextosActivosExplorador().botonVerFicha || "VER FICHA";
 
     tarjeta.appendChild(pie);
-    // Texto curvo inferior: solamente para fichas circulares
-    if (
-        document.querySelector(
-            "#contenedorFichas.con-plantilla[data-forma-ficha='circular']"
-        )
-    ) {
-        const textoInferior = crearTextoCurvo(
-            "VER FICHA",
-            `consulta-${ficha.id_ficha}`,
-            "inferior"
-        );
-
-        tarjeta.appendChild(textoInferior);
-    }
 
 
     // Click
@@ -1284,7 +1887,7 @@ function obtenerNombreFicha(ficha) {
         return String(ficha.titulo).trim();
     }
 
-    return `Ficha Nº ${ficha.id_ficha}`;
+    return "Ficha sin nombre";
 
 }
 
@@ -1342,7 +1945,7 @@ async function renderizarIndice() {
         "titulo-indice-seccion";
 
     tituloMenus.textContent =
-        "MENÚS";
+        obtenerTextosActivosExplorador().tituloIndice || "MENÚS";
 
     columnaMenus.appendChild(tituloMenus);
     // Botón para volver a mostrar todas las fichas
@@ -1383,7 +1986,7 @@ async function renderizarIndice() {
         "titulo-indice-seccion";
 
     tituloEtiquetas.textContent =
-        "ETIQUETAS";
+    obtenerTextosActivosExplorador().tituloEtiquetas || "ETIQUETAS";
 
     columnaEtiquetas.appendChild(
         tituloEtiquetas
@@ -1438,6 +2041,7 @@ async function renderizarIndice() {
             "indice-vacio";
 
         vacio.textContent =
+            obtenerTextosActivosExplorador().menusVacios ||
             "No hay menús disponibles.";
 
         columnaMenus.appendChild(vacio);
@@ -1493,7 +2097,8 @@ async function renderizarIndice() {
             "indice-vacio";
 
         vacio.textContent =
-            "No hay etiquetas disponibles.";
+            obtenerTextosActivosExplorador().indiceVacio ||
+            "El índice de veteranos aparecerá aquí.";
 
         columnaEtiquetas.appendChild(vacio);
 
@@ -1603,6 +2208,8 @@ function mostrarFichasPorMenu(idMenu) {
     const menuSeleccionado = menusExplorador.find(
         menu => Number(menu.id_menu) === Number(idMenu)
     );
+
+    aplicarAparienciaVentanaMenu(menuSeleccionado);
 
     const fichasFiltradas = fichasExplorador.filter(
         ficha => Number(ficha.id_menu) === Number(idMenu)
@@ -1920,64 +2527,9 @@ window.exploradorPublico = {
 };
 
 
-function crearTextoCurvo(texto, identificador, posicion) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-
-    svg.setAttribute(
-        "class",
-        `textoCurvoFicha textoCurvoFicha--${posicion}`
-    );
-
-    svg.setAttribute("viewBox", "0 0 300 300");
-    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-    svg.setAttribute("aria-hidden", "true");
-
-    const id = `arco-${String(identificador).replace(
-        /[^a-zA-Z0-9_-]/g,
-        "-"
-    )}`;
-
-    const camino = document.createElementNS(ns, "path");
-    camino.setAttribute("id", id);
-
-    // Curva superior: más elevada.
-    // Curva inferior: más baja.
-    const recorrido =
-        posicion === "superior"
-            ? "M 18 85 Q 150 45 282 85"
-            : posicion === "inferior"
-                ? "M 18 215 Q 150 255 282 215"
-                : "M 35 125 Q 150 95 265 125";
-
-    camino.setAttribute("d", recorrido);
-    camino.setAttribute("fill", "none");
-
-    svg.appendChild(camino);
-
-    const textoSvg = document.createElementNS(ns, "text");
-    textoSvg.setAttribute("text-anchor", "middle");
-
-    const ruta = document.createElementNS(ns, "textPath");
-    ruta.setAttribute("href", `#${id}`);
-    ruta.setAttributeNS(
-        "http://www.w3.org/1999/xlink",
-        "xlink:href",
-        `#${id}`
-    );
-
-    ruta.setAttribute("startOffset", "50%");
-    ruta.textContent = texto;
-
-    textoSvg.appendChild(ruta);
-    svg.appendChild(textoSvg);
-
-    return svg;
-}
-
-
 function aplicarPlantillaAlContenedor(contenedor, plantilla) {
-    const propiedades = [
+
+    const propiedadesAntiguas = [
         "--plantilla-color-principal",
         "--plantilla-color-secundario",
         "--plantilla-color-fondo",
@@ -1986,101 +2538,151 @@ function aplicarPlantillaAlContenedor(contenedor, plantilla) {
         "--plantilla-fuente-texto",
         "--plantilla-radio-borde",
         "--plantilla-separacion",
-        "--plantilla-columnas"
+        "--plantilla-columnas",
+        "--plantilla-grid-columnas",
+        "--apariencia-general-color-fondo",
+        "--apariencia-general-color-borde",
+        "--apariencia-general-color-texto",
+        "--apariencia-general-columnas"
     ];
 
-    propiedades.forEach(propiedad => {
+    propiedadesAntiguas.forEach(propiedad => {
         contenedor.style.removeProperty(propiedad);
     });
 
-    contenedor.classList.remove("con-plantilla");
+    contenedor.classList.remove(
+        "con-plantilla",
+        "con-apariencia-general"
+    );
 
     delete contenedor.dataset.formaFicha;
     delete contenedor.dataset.tamanoFicha;
     delete contenedor.dataset.vista;
     delete contenedor.dataset.mostrarImagen;
     delete contenedor.dataset.mostrarIndice;
+    delete contenedor.dataset.formaAparienciaGeneral;
+    delete contenedor.dataset.columnasAparienciaGeneral;
+    delete contenedor.dataset.aparienciaGeneralPersonalizada;
+    delete contenedor.dataset.columnasFicha;
 
     if (!plantilla) {
         return;
     }
 
-    const interfaz = plantilla.interfaz || {};
     const apariencia = plantilla.apariencia || {};
-    const elementos = plantilla.elementos || {};
 
     const colorValido = color =>
         /^#[0-9a-fA-F]{6}$/.test(color || "");
 
-    const colores = {
-        "--plantilla-color-principal": apariencia.colorPrincipal,
-        "--plantilla-color-secundario": apariencia.colorSecundario,
-        "--plantilla-color-fondo": apariencia.colorFondo,
-        "--plantilla-color-texto": apariencia.colorTexto
-    };
+    // COLORES: MISMAS PROPIEDADES QUE TODOS
 
-    Object.entries(colores).forEach(([propiedad, color]) => {
-        if (colorValido(color)) {
-            contenedor.style.setProperty(propiedad, color);
-        }
-    });
+    const colorFondo = colorValido(apariencia.colorFondo)
+        ? apariencia.colorFondo
+        : APARIENCIA_GENERAL_PREDETERMINADA.colorFondo;
 
-    const fuentesPermitidas = [
-        "Arial",
-        "Verdana",
-        "Georgia",
-        "Tahoma",
-        "Courier New",
-        "Times New Roman"
+    const colorBorde = colorValido(apariencia.colorBorde)
+        ? apariencia.colorBorde
+        : APARIENCIA_GENERAL_PREDETERMINADA.colorBorde;
+
+    const colorTexto = colorValido(apariencia.colorTexto)
+        ? apariencia.colorTexto
+        : APARIENCIA_GENERAL_PREDETERMINADA.colorTexto;
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-fondo",
+        colorFondo
+    );
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-borde",
+        colorBorde
+    );
+
+    contenedor.style.setProperty(
+        "--apariencia-general-color-texto",
+        colorTexto
+    );
+
+    // Aplicar también los colores globalmente,
+    // igual que sucede con la apariencia de TODOS.
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-fondo",
+        colorFondo
+    );
+
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-borde",
+        colorBorde
+    );
+
+    document.documentElement.style.setProperty(
+        "--apariencia-general-color-texto",
+        colorTexto
+    );
+
+    // FORMA
+
+    const formasPermitidas = [
+        "rectangular",
+        "cuadrada",
+        "redondeada"
     ];
 
-    if (fuentesPermitidas.includes(apariencia.fuenteTitulo)) {
-        contenedor.style.setProperty(
-            "--plantilla-fuente-titulo",
-            `"${apariencia.fuenteTitulo}"`
-        );
-    }
+    const forma = formasPermitidas.includes(apariencia.forma)
+        ? apariencia.forma
+        : "rectangular";
 
-    if (fuentesPermitidas.includes(apariencia.fuenteTexto)) {
-        contenedor.style.setProperty(
-            "--plantilla-fuente-texto",
-            `"${apariencia.fuenteTexto}"`
-        );
-    }
+    contenedor.dataset.formaFicha = forma;
 
-    const columnas = Number(interfaz.columnas);
-    const separacion = Number(interfaz.separacion);
-    const radio = Number(apariencia.radioBorde);
+    contenedor.dataset.formaAparienciaGeneral = forma;
 
-    contenedor.dataset.columnasFicha = String(
-        Math.min(6, Math.max(1, Number.isFinite(columnas) ? columnas : 4))
+    // COLUMNAS
+
+    const columnas = Number(apariencia.columnas);
+
+    const columnasValidas =
+        Number.isInteger(columnas) &&
+        columnas >= 0 &&
+        columnas <= 6
+            ? columnas
+            : 0;
+
+    // La variable general conserva el comportamiento de TODOS.
+    contenedor.style.setProperty(
+        "--apariencia-general-columnas",
+        columnasValidas === 0
+            ? "auto-fill"
+            : String(columnasValidas)
     );
 
+    // Columnas de la grilla de la plantilla.
+    contenedor.style.setProperty(
+        "--plantilla-grid-columnas",
+        columnasValidas === 0
+            ? "repeat(auto-fill, minmax(225px, 1fr))"
+            : `repeat(${columnasValidas}, minmax(0, 1fr))`
+    );
+
+    // Se conserva el valor numérico para las reglas auxiliares.
     contenedor.style.setProperty(
         "--plantilla-columnas",
-        Math.min(6, Math.max(1, Number.isFinite(columnas) ? columnas : 4))
+        String(columnasValidas)
     );
 
-    contenedor.style.setProperty(
-        "--plantilla-separacion",
-        `${Math.min(60, Math.max(0, Number.isFinite(separacion) ? separacion : 20))}px`
+    contenedor.dataset.columnasAparienciaGeneral =
+        String(columnasValidas);
+
+    contenedor.dataset.columnasFicha =
+        String(columnasValidas);
+
+    // La plantilla tiene apariencia propia.
+    contenedor.dataset.aparienciaGeneralPersonalizada = "true";
+
+    contenedor.classList.add(
+        "con-plantilla",
+        "con-apariencia-general"
     );
-
-    contenedor.style.setProperty(
-        "--plantilla-radio-borde",
-        `${Math.min(50, Math.max(0, Number.isFinite(radio) ? radio : 8))}px`
-    );
-
-    contenedor.dataset.formaFicha = interfaz.formaFicha || "rectangular";
-    contenedor.dataset.tamanoFicha = interfaz.tamanoFicha || "mediano";
-    contenedor.dataset.vista = interfaz.vista || "grid";
-    contenedor.dataset.mostrarImagen = "true";
-    contenedor.dataset.mostrarIndice ="true";
-
-    contenedor.classList.add("con-plantilla");
 }
-
-
 
 
 function volverAlInicioDeFichas() {

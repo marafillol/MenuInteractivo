@@ -133,6 +133,76 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                     throw new Error("No se aplicó la relación entre fichas");
                 }
 
+                // Configuración: se aceptan únicamente las cuatro claves sincronizables.
+                const configuraciones = [
+                    ["apariencia_general_personalizada", {
+                        colorFondo: "#123456",
+                        colorTexto: "#ffffff",
+                        forma: "circular",
+                        columnas: 4
+                    }],
+                    ["apariencia_explorador_personalizada", {
+                        colorPanel: "#041018",
+                        colorTexto: "#EEE9DC",
+                        colorAcento: "#DBB060"
+                    }],
+                    ["textos_generales", {
+                        titulo: "Museo",
+                        subtitulo: "Archivo histórico"
+                    }],
+                    ["estilo_visitante", {
+                        orientacionTotem: "horizontal",
+                        tiempoInactividad: 1500
+                    }]
+                ];
+
+                for (let i = 0; i < configuraciones.length; i++) {
+                    const [clave, valor] = configuraciones[i];
+                    const eventoConfiguracion = evento(
+                        20 + i,
+                        "configuracion",
+                        "INSERT",
+                        uuid(20 + i),
+                        0,
+                        1,
+                        { clave, valor: JSON.stringify(valor) }
+                    );
+
+                    assert.equal(
+                        (await aplicar(eventoConfiguracion)).estado,
+                        "aplicado",
+                        "No se aplicó la configuración: " + clave
+                    );
+
+                    const guardada = await all(
+                        "SELECT valor, sync_id, sync_version FROM configuracion WHERE clave = ?",
+                        [clave]
+                    );
+
+                    assert.equal(guardada.length, 1);
+                    assert.deepEqual(JSON.parse(guardada[0].valor), valor);
+                    assert.equal(guardada[0].sync_id, uuid(20 + i));
+                    assert.equal(guardada[0].sync_version, 1);
+                }
+
+                const claveNoPermitida = evento(
+                    30,
+                    "configuracion",
+                    "INSERT",
+                    uuid(30),
+                    0,
+                    1,
+                    {
+                        clave: "estilo_admin",
+                        valor: JSON.stringify({ tema: "oscuro" })
+                    }
+                );
+
+                await assert.rejects(
+                    () => aplicar(claveNoPermitida),
+                    /La clave de configuración no está habilitada para sincronización/i
+                );
+
                 const conflicto = evento(8, "ficha", "UPDATE", uuid(3), 0, 1, {
                     menu_sync_id: uuid(2), titulo: "Edición concurrente", visible: 1
                 });
@@ -150,7 +220,7 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                     throw new Error("El conflicto no quedó registrado");
                 }
                 const recibidos = await all("SELECT COUNT(*) AS cantidad FROM sync_eventos");
-                if (recibidos[0].cantidad !== 9) {
+                if (recibidos[0].cantidad !== 13) {
                     throw new Error("La cantidad de eventos recibidos no coincide con lo esperado");
                 }
 

@@ -181,7 +181,6 @@ body {
     box-shadow: 0 0 8px rgba(219,176,96,.5);
 }
 
-.frase-homenaje { display: none !important; }
 
 /* CONTENIDO CENTRAL */
 .contenido-central {
@@ -413,7 +412,7 @@ body {
 .nombre-ficha {
     margin: 0;
     overflow: hidden;
-    color: #272720;
+    color: var(--apariencia-general-color-texto, #272720);
     font: 700 18px/1.12 Georgia, "Times New Roman", serif;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -480,7 +479,7 @@ body {
     align-items: center;
     justify-content: space-between;
     padding-top: 7px;
-    color: #665a41;
+    color: var(--apariencia-general-color-texto, #665a41);
     border-top: 1px solid rgba(70,58,38,.26);
     font: 6px "Courier New", monospace;
     letter-spacing: .07em;
@@ -1025,16 +1024,6 @@ body {
         letter-spacing: .10em;
     }
 
-    .frase-homenaje {
-        top: 10px;
-        left: 10px;
-        width: 115px;
-        padding: 8px;
-    }
-
-    .logo-homenaje { width: 30px; height: 30px; }
-    .frase-homenaje p { font-size: 8px; }
-    .frase-homenaje small { font-size: 5px; }
 
     .contenido-central {
         min-height: 1600px;
@@ -1169,16 +1158,7 @@ body {
     .encabezado-veteranos h1 { font-size: clamp(20px,6vw,29px); }
     .separador-titulo { width: 150px; }
 
-    .frase-homenaje {
-        top: 8px;
-        left: 7px;
-        width: 100px;
-        padding: 7px;
-    }
 
-    .logo-homenaje { width: 25px; height: 25px; }
-    .frase-homenaje p { font-size: 7px; }
-    .frase-homenaje small { display: none; }
 
     .contenido-central { padding: 115px 8px 110px; }
 
@@ -1303,13 +1283,7 @@ body {
 
 /* TELÉFONO MUY ESTRECHO */
 @media (max-width: 400px) and (orientation: portrait) {
-    .frase-homenaje {
-        width: 82px;
-        padding: 6px;
-    }
 
-    .logo-homenaje { width: 22px; height: 22px; }
-    .frase-homenaje p { font-size: 6.5px; }
     .encabezado-veteranos { width: 96vw; }
 
     .contenido-central {
@@ -1333,4 +1307,179 @@ body {
     .nombre-ficha { font-size: 11px; }
     .categoria-ficha { font-size: 6px; }
     .estado-ficha { font-size: 5px; }
+}
+
+
+/* =========================================================
+   APARIENCIA PERSONALIZABLE DE LA VENTANA DEL EXPLORADOR
+   No modifica las tarjetas ni las plantillas.
+   ========================================================= */
+
+.pantalla-veteranos.apariencia-ventana-personalizada[style*="--ventana-fondo-imagen"] {
+    background-image: var(--ventana-fondo-imagen);
+    background-position: center center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+/* ENCABEZADO */
+
+.pantalla-veteranos.apariencia-ventana-personalizada .encabezado-veteranos {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-panel) 90%,
+        transparent
+    );
+    border-bottom-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 40%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .encabezado-linea,
+.pantalla-veteranos.apariencia-ventana-personalizada .marca-linea,
+.pantalla-veteranos.apariencia-ventana-personalizada .separador-titulo span {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 40%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .marca-archivo,
+.pantalla-veteranos.apariencia-ventana-personalizada .subtitulo,
+.pantalla-veteranos.apariencia-ventana-personalizada .rombo {
+    color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .rombo {
+    background-color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .encabezado-veteranos h1 {
+    color: var(--ventana-color-texto);
+}
+
+/* NAVEGACIÓN INFERIOR */
+
+.pantalla-veteranos.apariencia-ventana-personalizada .barra-navegacion {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-panel) 92%,
+        transparent
+    );
+    border-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 40%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-navegacion {
+    color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-navegacion:hover,
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-navegacion:focus-visible {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 15%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .icono-boton svg {
+    stroke: var(--ventana-color-acento);
+}
+
+/* PANELES INFERIORES */
+
+.pantalla-veteranos.apariencia-ventana-personalizada .panel-inferior {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-panel) 96%,
+        transparent
+    );
+    border-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 45%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .etiqueta-panel,
+.pantalla-veteranos.apariencia-ventana-personalizada .cerrar-panel {
+    color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .cabecera-panel h2,
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice {
+    color: var(--ventana-color-texto);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .linea-archivo {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 35%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .columna-indice .titulo-indice-seccion {
+    color: var(--ventana-color-acento);
+    border-left-color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .columna-indice .item-indice::before {
+    color: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .columna-indice .item-indice.menu-activo,
+.pantalla-veteranos.apariencia-ventana-personalizada .columna-indice .item-indice[aria-current="true"] {
+    color: var(--ventana-color-acento);
+    border-left-color: var(--ventana-color-acento);
+}
+
+/* BÚSQUEDA */
+
+.pantalla-veteranos.apariencia-ventana-personalizada .campo-busqueda {
+    border-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 40%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada #buscador {
+    color: var(--ventana-color-texto);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .icono-campo svg,
+.pantalla-veteranos.apariencia-ventana-personalizada .limpiar-busqueda {
+    color: var(--ventana-color-acento);
+    stroke: var(--ventana-color-acento);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .fila-teclas button {
+    color: var(--ventana-color-texto);
+    border-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 30%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-ejecutar-busqueda {
+    color: var(--ventana-color-texto);
+    border-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 55%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .icono-buscar {
+    color: var(--ventana-color-acento);
 }

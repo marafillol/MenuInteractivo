@@ -152,6 +152,9 @@ require("./rutas/admin/usuarios");
 const configuracionRoutes =
 require("./rutas/admin/configuracion");
 
+const aparienciaExploradorRoutes =
+require("./rutas/admin/aparienciaExplorador");
+
 const buscarRoutes =
 require("./rutas/admin/buscar");
 
@@ -251,6 +254,10 @@ app.use(
     configuracionRoutes
 );
 
+app.use(
+    "/api/configuracion/apariencia-explorador",
+    aparienciaExploradorRoutes
+);
 
 // =======================================================
 // ENDPOINTS API PÚBLICOS

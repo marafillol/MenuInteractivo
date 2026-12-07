@@ -21,10 +21,10 @@
     --hist-azul-profundo: #09131c;
     --hist-azul-panel: #0d1822;
 
-    /* DORADO */
-    --hist-dorado: #c5a059;
-    --hist-dorado-claro: #e2c27c;
-    --hist-dorado-oscuro: #9e7f3c;
+    /* COLOR DE BORDES Y DETALLES CONFIGURABLE */
+    --hist-dorado: var(--apariencia-general-color-borde, #c5a059);
+    --hist-dorado-claro: var(--apariencia-general-color-borde, #e2c27c);
+    --hist-dorado-oscuro: var(--apariencia-general-color-borde, #9e7f3c);
 
     /* PAPEL */
     --hist-papel: #dfd3b4;
@@ -126,22 +126,7 @@
     color: var(--hist-tinta);
 
     background:
-        radial-gradient(
-            ellipse at 15% 20%,
-            rgba(255, 255, 255, .22),
-            transparent 40%
-        ),
-        radial-gradient(
-            ellipse at 80% 80%,
-            rgba(74, 54, 35, .15),
-            transparent 45%
-        ),
-        linear-gradient(
-            135deg,
-            #d4c3a0,
-            #c3af88 45%,
-            #b39b73
-        );
+        var(--apariencia-general-color-fondo, #d4c3a0);
 
     border: 1px solid rgba(72, 53, 35, .65);
 
@@ -159,34 +144,8 @@
 
 .historia-ventana::before,
 .expedienteHistoria::before {
-    content: "";
-
-    position: absolute;
-    inset: 0;
-
-    pointer-events: none;
-
-    z-index: 20;
-
-    background:
-        linear-gradient(
-            90deg,
-            rgba(80, 60, 40, .08),
-            transparent 5%,
-            transparent 95%,
-            rgba(80, 60, 40, .12)
-        ),
-
-        linear-gradient(
-            180deg,
-            rgba(255, 255, 255, .15),
-            transparent 8%,
-            transparent 92%,
-            rgba(60, 45, 30, .15)
-        );
-
-    box-shadow:
-        inset 0 0 25px rgba(80, 60, 40, .15);
+    content: none !important;
+    display: none !important;
 }
 
 /* =========================================================
@@ -207,8 +166,8 @@
     background:
         linear-gradient(
             135deg,
-            #071923,
-            #0d1e2b
+            var(--apariencia-general-color-fondo, #071923),
+            var(--apariencia-general-color-fondo, #0d1e2b)
         );
 
     border-bottom:
@@ -304,10 +263,10 @@
     height: 30px;
 
     border:
-        1px solid rgba(197, 160, 89, .4);
+        1px solid color-mix(in srgb, var(--hist-dorado) 40%, transparent);
 
     background:
-        rgba(7, 25, 35, .9);
+        var(--apariencia-general-color-fondo, rgba(7, 25, 35, .9));
 
     color:
         var(--hist-dorado-claro);
@@ -421,9 +380,8 @@
     background:
         linear-gradient(
             135deg,
-            #c2b390,
-            #dfd3b4,
-            #c2b390
+            var(--apariencia-general-color-fondo, #071923),
+            var(--apariencia-general-color-fondo, #0d1e2b)
         );
 
     border:
@@ -473,7 +431,7 @@
     text-transform: uppercase;
 
     color:
-        var(--hist-tinta-suave);
+        var(--hist-dorado);
 
     text-align: center;
 }
@@ -703,7 +661,7 @@
     padding-bottom: 9px;
 
     border-bottom:
-        1px solid rgba(158, 127, 60, .4);
+        1px solid color-mix(in srgb, var(--hist-dorado) 40%, transparent);
 
     font-family:
         "Courier New",
@@ -727,7 +685,7 @@
     height: 1px;
 
     background:
-        rgba(158, 127, 60, .3);
+        color-mix(in srgb, var(--hist-dorado) 30%, transparent);
 }
 
 /* =========================================================
@@ -926,7 +884,7 @@
     padding: 15px;
 
     border:
-        1px dashed rgba(197, 160, 89, .5);
+        1px dashed color-mix(in srgb, var(--hist-dorado) 50%, transparent);
 
     background:
         rgba(197, 160, 89, .08);
@@ -969,8 +927,8 @@
     background:
         linear-gradient(
             135deg,
-            #071923,
-            #0d1e2b
+            var(--apariencia-general-color-fondo, #071923),
+            var(--apariencia-general-color-fondo, #0d1e2b)
         );
 
     border-top:
@@ -994,11 +952,12 @@
     gap: 12px;
     padding: 0 18px;
 
-    background: linear-gradient(
-        135deg,
-        #071923,
-        #0d1e2b
-    );
+    background:
+        linear-gradient(
+            135deg,
+            var(--apariencia-general-color-fondo, #071923),
+            var(--apariencia-general-color-fondo, #0d1e2b)
+        );
 
     border-top: 2px solid var(--hist-dorado);
 
@@ -1051,10 +1010,10 @@
         var(--hist-dorado-claro);
 
     background:
-        rgba(7, 25, 35, .9);
+        var(--apariencia-general-color-fondo, rgba(7, 25, 35, .9));
 
     border:
-        1px solid rgba(197, 160, 89, .4);
+        1px solid color-mix(in srgb, var(--hist-dorado) 40%, transparent);
 
     cursor: pointer;
 
@@ -1186,7 +1145,7 @@
     text-transform: uppercase;
 
     color:
-        #75483d;
+        var(--hist-dorado);
 
     white-space: nowrap;
 
@@ -1238,7 +1197,7 @@
         var(--papel-historia, #d8c8a8);
 
     border:
-        1px solid rgba(48, 58, 52, .55);
+        1px solid var(--apariencia-general-color-borde, rgba(48, 58, 52, .55));
 
     box-shadow:
         0 3px 8px rgba(0, 0, 0, .20),
@@ -1289,7 +1248,7 @@
     flex-shrink: 0;
 
     background:
-        rgba(48, 58, 52, .60);
+        var(--apariencia-general-color-borde, rgba(48, 58, 52, .60));
 }
 
 /* =========================================================
@@ -1368,7 +1327,7 @@
         3px 6px;
 
     border:
-        1px solid rgba(48, 58, 52, .55);
+        1px solid var(--apariencia-general-color-borde, rgba(48, 58, 52, .55));
 
     background:
         rgba(48, 58, 52, .08);
@@ -1459,7 +1418,7 @@
 #historiaCompleta .historia-etiqueta:hover {
 
     border-color:
-        #e2c27c;
+        var(--apariencia-general-color-borde, #e2c27c);
 }
 
 /* Sin multimedia */
@@ -1963,10 +1922,10 @@
     padding: 8px 13px 8px 29px;
     margin-left: 8px;
 
-    background: #163A46;
+    background: var(--apariencia-general-color-fondo, #163A46);
     color: #E8E0CF;
 
-    border: 1px solid #C7A85B;
+    border: 1px solid var(--apariencia-general-color-borde, #C7A85B);
     border-left: none;
     border-radius: 0 2px 2px 0;
 
@@ -2008,7 +1967,7 @@
 
 /* Cambio sutil al pasar el cursor */
 #historiaCompleta .historia-etiqueta:hover {
-    background: #244F5A;
+    background: var(--apariencia-general-color-fondo, #244F5A);
     color: #FFFFFF;
 }
 
@@ -2168,9 +2127,9 @@
     --hist-azul-profundo: #09131c;
     --hist-azul-panel: #0d1822;
 
-    --hist-dorado: #c5a059;
-    --hist-dorado-claro: #e2c27c;
-    --hist-dorado-oscuro: #9e7f3c;
+    --hist-dorado: var(--apariencia-general-color-borde, #c5a059);
+    --hist-dorado-claro: var(--apariencia-general-color-borde, #e2c27c);
+    --hist-dorado-oscuro: var(--apariencia-general-color-borde, #9e7f3c);
 
     --hist-papel: #dfd3b4;
     --hist-papel-claro: #f0e6cb;
@@ -2240,7 +2199,7 @@
     box-sizing: border-box;
     overflow: hidden;
 
-    background: var(--hist-azul-profundo);
+    background: var(--plantilla-color-fondo, var(--hist-azul-profundo));
     border: 1px solid var(--hist-dorado-oscuro);
 
     box-shadow:
@@ -2257,7 +2216,7 @@
     min-height: 60px;
     padding: 12px 20px;
     box-sizing: border-box;
-    background: var(--hist-azul-archivo);
+    background: var(--apariencia-general-color-fondo, var(--hist-azul-archivo));
     border-bottom: 1px solid var(--hist-dorado-oscuro);
 }
 
@@ -2272,7 +2231,7 @@
 
 .carrusel-contador {
     margin-left: auto;
-    color: var(--hist-papel-medio);
+    color: var(--hist-dorado);
     font-family: "Courier New", monospace;
     font-size: 12px;
     letter-spacing: 1px;
@@ -2317,7 +2276,7 @@
             rgba(197, 160, 89, 0.07),
             transparent 70%
         ),
-        var(--hist-azul-profundo);
+        var(--plantilla-color-fondo, var(--hist-azul-profundo));
 }
 
 /* El espacio central se mantiene estable */
@@ -2359,7 +2318,7 @@
     margin: 0;
     padding: 0;
     color: var(--hist-dorado-claro);
-    background: rgba(7, 25, 35, 0.85);
+    background: var(--plantilla-color-fondo, rgba(7, 25, 35, 0.85));
     border: 1px solid var(--hist-dorado-oscuro);
     cursor: pointer;
     font-size: 30px;
@@ -2449,7 +2408,7 @@
     padding: 14px 20px;
     box-sizing: border-box;
     color: var(--hist-papel);
-    background: var(--hist-azul-panel);
+    background: var(--plantilla-color-fondo, var(--hist-azul-panel));
     border-top: 1px solid var(--hist-dorado-oscuro);
     font-family: "Courier New", monospace;
     font-size: 13px;
@@ -2706,14 +2665,14 @@ body.totem-left #historiaCompleta .imagenHistoria img {
 
 body.totem-right #historiaCompleta .imagenHistoria,
 body.totem-left #historiaCompleta .imagenHistoria {
-    border-bottom: 2px solid #C7A85B !important;
+    border-bottom: 2px solid var(--apariencia-general-color-borde, #C7A85B) !important;
     padding-bottom: 10px !important;
     box-sizing: border-box !important;
 }
 
 body.totem-right #historiaCompleta .historia-informacion,
 body.totem-left #historiaCompleta .historia-informacion {
-    border-top: 1px solid rgba(199, 168, 91, 0.45) !important;
+    border-top: 1px solid color-mix(in srgb, var(--apariencia-general-color-borde, #C7A85B) 45%, transparent) !important;
     padding-top: 12px !important;
     box-sizing: border-box !important;
 }
@@ -2722,8 +2681,8 @@ body.totem-left #historiaCompleta .historia-informacion {
 
 body.totem-right #historiaCompleta .historia-informacion,
 body.totem-left #historiaCompleta .historia-informacion {
-    border-left: 1px solid rgba(199, 168, 91, 0.65) !important;
-    border-right: 1px solid rgba(199, 168, 91, 0.65) !important;
+    border-left: 1px solid color-mix(in srgb, var(--apariencia-general-color-borde, #C7A85B) 65%, transparent) !important;
+    border-right: 1px solid color-mix(in srgb, var(--apariencia-general-color-borde, #C7A85B) 65%, transparent) !important;
     box-sizing: border-box !important;
 }
 
@@ -2916,7 +2875,7 @@ body.totem-left .carruselMultimedia .carrusel-ventana {
 
     background: #F4EBDD;
     color: #26343A;
-    border: 1px solid #C7A85B;
+    border: 1px solid var(--apariencia-general-color-borde, #C7A85B);
     border-radius: 8px;
 
     font-family: Georgia, "Times New Roman", serif;
@@ -2941,7 +2900,7 @@ body.totem-left .carruselMultimedia .carrusel-ventana {
 
     border-left: 8px solid transparent;
     border-right: 8px solid transparent;
-    border-bottom: 9px solid #C7A85B;
+    border-bottom: 9px solid var(--apariencia-general-color-borde, #C7A85B);
 }
 
 /* Piquito horizontal: interior del mismo color que el recuadro */
@@ -2963,7 +2922,7 @@ body.totem-left .carruselMultimedia .carrusel-ventana {
     top: 100%;
     bottom: auto;
     border-bottom: 0;
-    border-top: 9px solid #C7A85B;
+    border-top: 9px solid var(--apariencia-general-color-borde, #C7A85B);
 }
 
 #globitoDescripcionEtiqueta.globito-arriba::after {

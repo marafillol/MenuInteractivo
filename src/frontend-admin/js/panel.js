@@ -411,7 +411,7 @@ async function cargarVentana(nombre, mantenerMenu = false) {
         }
 
         if (nombre === "plantillas") {
-            iniciarPlantillas();
+            await iniciarPlantillas();
 
             if (!esCargaActual()) return;
 

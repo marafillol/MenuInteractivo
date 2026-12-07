@@ -86,64 +86,93 @@ const obtenerMenus = async () => {
 // La imagen utiliza COALESCE para conservar
 // la imagen anterior cuando no se envía una nueva.
 //
-
 const actualizar = async (id, datos) => {
     const valores = [
-        datos.nombre, datos.descripcion, datos.imagen || null,
-        datos.id_plantilla, datos.visible, id
+        datos.nombre,
+        datos.descripcion,
+        datos.imagen || null,
+        datos.id_plantilla,
+        datos.visible
     ];
+
+    const campos = [
+        "nombre = ?",
+        "descripcion = ?",
+        "imagen = COALESCE(?, imagen)",
+        "id_plantilla = ?",
+        "visible = ?",
+        "actualizado = datetime('now','-3 hours')"
+    ];
+
     const sql = `
         UPDATE menu SET
-            nombre = ?, descripcion = ?, imagen = COALESCE(?, imagen),
-            id_plantilla = ?, visible = ?, actualizado = datetime('now','-3 hours')
+            ${campos.join(", ")}
         WHERE id_menu = ?
     `;
 
     if (!await outboxMenuDisponible()) {
-        return new Promise((resolve, reject) => db.run(sql, valores, (error) =>
-            error ? reject(error) : resolve()
+        return new Promise((resolve, reject) => db.run(
+            sql,
+            [...valores, id],
+            (error) => error ? reject(error) : resolve()
         ));
     }
 
     const dispositivoId = await obtenerIdDispositivo();
+
     return db.withTransaction(async (consultar) => {
-        const consulta = await consultar("SELECT * FROM menu WHERE id_menu = ?", [id]);
+        const consulta = await consultar(
+            "SELECT * FROM menu WHERE id_menu = ?",
+            [id]
+        );
+
         const anterior = consulta.rows[0];
         if (!anterior || anterior.sync_deleted_at) return;
+
         if (!anterior.sync_id) {
-            await consultar(sql, valores);
+            await consultar(sql, [...valores, id]);
             return;
         }
 
         const plantilla = await consultar(
-            "SELECT sync_id FROM plantilla WHERE id_plantilla = ?", [datos.id_plantilla]
+            "SELECT sync_id FROM plantilla WHERE id_plantilla = ?",
+            [datos.id_plantilla]
         );
+
         const plantillaSyncId = plantilla.rows[0]?.sync_id;
+
         if (!plantillaSyncId) {
-            throw new Error("No se puede modificar un menú sincronizado hacia una plantilla sin identidad reconciliada.");
+            throw new Error(
+                "No se puede modificar un menú sincronizado hacia una plantilla sin identidad reconciliada."
+            );
         }
 
         const versionBase = Number(anterior.sync_version || 1);
         const versionResultado = versionBase + 1;
+
         await consultar(`
             UPDATE menu SET
-                nombre = ?, descripcion = ?, imagen = COALESCE(?, imagen),
-                id_plantilla = ?, visible = ?, actualizado = datetime('now','-3 hours'),
+                ${campos.join(", ")},
                 sync_version = ?
             WHERE id_menu = ?
-        `, [
-            datos.nombre, datos.descripcion, datos.imagen || null,
-            datos.id_plantilla, datos.visible, versionResultado, id
-        ]);
+        `, [...valores, versionResultado, id]);
+
+        const payload = {
+            plantilla_sync_id: plantillaSyncId,
+            nombre: datos.nombre,
+            descripcion: datos.descripcion || null,
+            imagen: datos.imagen || anterior.imagen || null,
+            visible: datos.visible ?? anterior.visible
+        };
+
         await registrarEvento(consultar, {
-            dispositivoId, entidad: "menu", operacion: "UPDATE",
-            syncId: anterior.sync_id, versionBase, versionResultado,
-            payload: {
-                plantilla_sync_id: plantillaSyncId,
-                nombre: datos.nombre, descripcion: datos.descripcion || null,
-                imagen: datos.imagen || anterior.imagen || null,
-                visible: datos.visible ?? anterior.visible
-            }
+            dispositivoId,
+            entidad: "menu",
+            operacion: "UPDATE",
+            syncId: anterior.sync_id,
+            versionBase,
+            versionResultado,
+            payload
         });
     });
 };
@@ -193,29 +222,57 @@ const eliminar = async (id) => {
 // Retorna:
 // ID generado del nuevo menú.
 //
-
 const crear = async (datos) => {
-    const { nombre, descripcion, id_plantilla, visible, imagen } = datos;
-    const valores = [nombre, descripcion || null, imagen || null, id_plantilla || null, visible ?? 1];
+    const {
+        nombre,
+        descripcion,
+        id_plantilla,
+        visible,
+        imagen
+    } = datos;
+
+    const valores = [
+        nombre,
+        descripcion || null,
+        imagen || null,
+        id_plantilla || null,
+        visible ?? 1
+    ];
+
     const sql = `
-        INSERT INTO menu (nombre, descripcion, imagen, id_plantilla, visible, creado)
+        INSERT INTO menu (
+            nombre,
+            descripcion,
+            imagen,
+            id_plantilla,
+            visible,
+            creado
+        )
         VALUES (?, ?, ?, ?, ?, datetime('now','-3 hours'))
     `;
 
     if (!await outboxMenuDisponible()) {
-        return new Promise((resolve, reject) => db.run(sql, valores, function(error) {
-            if (error) reject(error);
-            else resolve(this.lastID);
-        }));
+        return new Promise((resolve, reject) => db.run(
+            sql,
+            valores,
+            function(error) {
+                if (error) reject(error);
+                else resolve(this.lastID);
+            }
+        ));
     }
 
     const dispositivoId = await obtenerIdDispositivo();
     const syncId = randomUUID();
+
     return db.withTransaction(async (consultar) => {
         const plantilla = await consultar(
-            "SELECT sync_id FROM plantilla WHERE id_plantilla = ?", [id_plantilla]
+            "SELECT sync_id FROM plantilla WHERE id_plantilla = ?",
+            [id_plantilla]
         );
+
         const plantillaSyncId = plantilla.rows[0]?.sync_id;
+
         if (!plantillaSyncId) {
             const insercionLocal = await consultar(sql, valores);
             return insercionLocal.lastID;
@@ -223,19 +280,35 @@ const crear = async (datos) => {
 
         const insercion = await consultar(`
             INSERT INTO menu (
-                nombre, descripcion, imagen, id_plantilla, visible, creado,
-                sync_id, sync_version, sync_deleted_at
-            ) VALUES (?, ?, ?, ?, ?, datetime('now','-3 hours'), ?, 1, NULL)
+                nombre,
+                descripcion,
+                imagen,
+                id_plantilla,
+                visible,
+                creado,
+                sync_id,
+                sync_version,
+                sync_deleted_at
+            )
+            VALUES (?, ?, ?, ?, ?, datetime('now','-3 hours'), ?, 1, NULL)
         `, [...valores, syncId]);
+
         await registrarEvento(consultar, {
-            dispositivoId, entidad: "menu", operacion: "INSERT",
-            syncId, versionBase: 0, versionResultado: 1,
+            dispositivoId,
+            entidad: "menu",
+            operacion: "INSERT",
+            syncId,
+            versionBase: 0,
+            versionResultado: 1,
             payload: {
-                plantilla_sync_id: plantillaSyncId, nombre,
-                descripcion: descripcion || null, imagen: imagen || null,
+                plantilla_sync_id: plantillaSyncId,
+                nombre,
+                descripcion: descripcion || null,
+                imagen: imagen || null,
                 visible: visible ?? 1
             }
         });
+
         return insercion.lastID;
     });
 };

@@ -328,22 +328,22 @@ test("reemplazar etiquetas rechaza IDs inválidos antes de iniciar una escritura
     assert.deepEqual(llamadas, []);
 });
 
-test("guardar configuración usa el upsert compatible y conserva el JSON recibido", async () => {
+test("guardar configuración no sincronizable usa el upsert compatible y conserva el JSON recibido", async () => {
     llamadas.length = 0;
-    const valor = JSON.stringify({ fondo: "pergamino", tiempoInactividad: 30 });
+    const valor = JSON.stringify({ tema: "oscuro", panel: true });
 
-    await Configuracion.guardar("estilo_visitante", valor);
+    await Configuracion.guardar("estilo_admin", valor);
 
     const consulta = llamadas.find((llamada) => llamada.tipo === "run");
     assert.match(consulta.sql, /INSERT\s+OR\s+REPLACE\s+INTO\s+configuracion/i);
-    assert.deepEqual(consulta.parametros, ["estilo_visitante", valor]);
+    assert.deepEqual(consulta.parametros, ["estilo_admin", valor]);
 
     const postgres = traducirConsulta(consulta.sql);
     assert.match(postgres, /INSERT INTO configuracion/i);
     assert.match(postgres, /ON CONFLICT \(clave\) DO UPDATE/i);
     assert.deepEqual(JSON.parse(consulta.parametros[1]), {
-        fondo: "pergamino",
-        tiempoInactividad: 30
+        tema: "oscuro",
+        panel: true
     });
 });
 

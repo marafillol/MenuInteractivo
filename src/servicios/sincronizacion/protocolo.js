@@ -2,6 +2,13 @@ const { randomUUID, timingSafeEqual } = require("node:crypto");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const CLAVES_CONFIGURACION_SINCRONIZABLES = new Set([
+    "apariencia_general_personalizada",
+    "apariencia_explorador_personalizada",
+    "textos_generales",
+    "estilo_visitante"
+]);
+
 const ENTIDADES = {
 
     plantilla: {
@@ -11,7 +18,14 @@ const ENTIDADES = {
     },
     menu: {
         tabla: "menu",
-        campos: ["nombre", "descripcion", "imagen", "visible", "creado", "actualizado"],
+        campos: [
+            "nombre",
+            "descripcion",
+            "imagen",
+            "visible",
+            "creado",
+            "actualizado"
+        ],
         padre: { campo: "plantilla_sync_id", tabla: "plantilla", id: "id_plantilla", destino: "id_plantilla" },
         requeridos: ["nombre"]
     },
@@ -51,6 +65,12 @@ const ENTIDADES = {
             { campo: "ficha_sync_id", tabla: "ficha", id: "id_ficha", destino: "id_ficha" },
             { campo: "etiqueta_sync_id", tabla: "etiqueta", id: "id_etiqueta", destino: "id_etiqueta" }
         ]
+    },
+
+    configuracion: {
+        tabla: "configuracion",
+        campos: ["clave", "valor"],
+        requeridos: ["clave", "valor"]
     }
 };
 
@@ -196,6 +216,33 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
         evento.payload_json ?? evento.payload
     );
 
+    if (evento.entidad === "configuracion") {
+
+        const clave = payload.clave;
+
+        if (
+            typeof clave !== "string" ||
+            !CLAVES_CONFIGURACION_SINCRONIZABLES.has(clave)
+        ) {
+            throw new Error(
+                "La clave de configuración no está habilitada para sincronización."
+            );
+        }
+
+        if (
+            evento.operacion !== "DELETE" &&
+            (
+                typeof payload.valor !== "string" ||
+                payload.valor.length === 0
+            )
+        ) {
+            throw new Error(
+                "El valor de configuración recibido no es válido."
+            );
+        }
+
+    }
+
     const tabla = definicion.tabla;
     const versionBase = Number(evento.version_base ?? 0);
     const versionNueva = Number(evento.version_resultado);
@@ -209,6 +256,16 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
     const versionActual = actual
         ? Number(actual.sync_version || 1)
         : 0;
+
+    if (
+        evento.entidad === "configuracion" &&
+        actual &&
+        actual.clave !== payload.clave
+    ) {
+        throw new Error(
+            "La clave de una configuración existente no puede modificarse."
+        );
+    }
 
     if (versionActual !== versionBase) {
         return registrarConflicto(consultar, evento, actual, payload);
@@ -279,44 +336,110 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
             }
         }
 
+
         const columnas = Object.keys(valores);
 
         if (actual) {
-            const asignaciones = [
-                ...columnas.map((campo) => `${campo} = ?`),
-                "sync_version = ?",
-                "sync_deleted_at = NULL"
-            ].join(", ");
 
-            const parametros = [
-                ...columnas.map((campo) => valores[campo]),
-                versionNueva,
-                evento.sync_id,
-                versionBase
-            ];
+            // CONFIGURACION: la clave es inmutable.
+            // Solo se actualiza el valor y los metadatos de sincronización.
+            if (evento.entidad === "configuracion") {
 
-            const resultado = await consultar(
-                `UPDATE ${tabla}
-                 SET ${asignaciones}
-                 WHERE sync_id = ?
-                   AND sync_version = ?`,
-                parametros
-            );
-
-            if (resultado.rowCount === 0) {
-                const actualizado = await consultar(
-                    `SELECT * FROM ${tabla} WHERE sync_id = ?`,
-                    [evento.sync_id]
+                const resultado = await consultar(
+                    `
+                    UPDATE configuracion
+                    SET valor = ?,
+                        sync_version = ?,
+                        sync_deleted_at = NULL
+                    WHERE sync_id = ?
+                      AND sync_version = ?
+                    `,
+                    [
+                        valores.valor,
+                        versionNueva,
+                        evento.sync_id,
+                        versionBase
+                    ]
                 );
 
-                return registrarConflicto(
-                    consultar,
-                    evento,
-                    actualizado.rows[0] || null,
-                    payload
+                if (resultado.rowCount === 0) {
+                    const actualizado = await consultar(
+                        "SELECT * FROM configuracion WHERE sync_id = ?",
+                        [evento.sync_id]
+                    );
+
+                    return registrarConflicto(
+                        consultar,
+                        evento,
+                        actualizado.rows[0] || null,
+                        payload
+                    );
+                }
+
+            } else {
+
+                // Las demás entidades mantienen su comportamiento actual.
+                const asignaciones = [
+                    ...columnas.map((campo) => `${campo} = ?`),
+                    "sync_version = ?",
+                    "sync_deleted_at = NULL"
+                ].join(", ");
+
+                const parametros = [
+                    ...columnas.map((campo) => valores[campo]),
+                    versionNueva,
+                    evento.sync_id,
+                    versionBase
+                ];
+
+                const resultado = await consultar(
+                    `UPDATE ${tabla}
+                     SET ${asignaciones}
+                     WHERE sync_id = ?
+                       AND sync_version = ?`,
+                    parametros
                 );
+
+                if (resultado.rowCount === 0) {
+                    const actualizado = await consultar(
+                        `SELECT * FROM ${tabla} WHERE sync_id = ?`,
+                        [evento.sync_id]
+                    );
+
+                    return registrarConflicto(
+                        consultar,
+                        evento,
+                        actualizado.rows[0] || null,
+                        payload
+                    );
+                }
             }
+
         } else {
+
+            // Antes de insertar una configuración, verificamos
+            // que su clave no exista con otra identidad.
+            if (evento.entidad === "configuracion") {
+
+                const existentePorClave = await consultar(
+                    `
+                    SELECT *
+                    FROM configuracion
+                    WHERE clave = ?
+                    `,
+                    [valores.clave]
+                );
+
+                if (existentePorClave.rows.length > 0) {
+                    return registrarConflicto(
+                        consultar,
+                        evento,
+                        existentePorClave.rows[0],
+                        payload
+                    );
+                }
+            }
+
             const columnasInsert = [
                 ...columnas,
                 "sync_id",
@@ -333,18 +456,39 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
 
             const marcadores = columnasInsert.map(() => "?").join(", ");
 
+            const estrategiaConflicto = evento.entidad === "configuracion"
+                ? "ON CONFLICT DO NOTHING"
+                : "ON CONFLICT (sync_id) DO NOTHING";
+
             const resultado = await consultar(
                 `INSERT INTO ${tabla} (${columnasInsert.join(", ")})
                  VALUES (${marcadores})
-                 ON CONFLICT (sync_id) DO NOTHING`,
+                 ${estrategiaConflicto}`,
                 valoresInsert
             );
 
             if (resultado.rowCount === 0) {
-                const actualizado = await consultar(
+
+                let actualizado = await consultar(
                     `SELECT * FROM ${tabla} WHERE sync_id = ?`,
                     [evento.sync_id]
                 );
+
+                // Si el conflicto fue por la clave primaria de configuración,
+                // recuperamos también la fila que ocupa esa clave.
+                if (
+                    !actualizado.rows[0] &&
+                    evento.entidad === "configuracion"
+                ) {
+                    actualizado = await consultar(
+                        `
+                        SELECT *
+                        FROM configuracion
+                        WHERE clave = ?
+                        `,
+                        [valores.clave]
+                    );
+                }
 
                 return registrarConflicto(
                     consultar,
@@ -354,7 +498,9 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
                 );
             }
         }
+
     }
+
 
     return { estado: "aplicado" };
 }

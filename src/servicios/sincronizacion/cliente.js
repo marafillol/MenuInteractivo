@@ -185,8 +185,16 @@ async function limpiarStagingConfirmado(eventos, idsConfirmados, idsEnConflicto 
         if (
             !confirmados.has(evento.evento_id) ||
             conflictos.has(evento.evento_id) ||
-            evento.entidad !== "multimedia" ||
+            !["multimedia", "configuracion", "plantilla"].includes(evento.entidad) ||
             evento.operacion === "DELETE"
+        ) continue;
+
+        const payload = obtenerPayload(evento);
+
+        // Solo configuraciones y plantillas con imagen tienen archivos en staging.
+        if (
+            ["configuracion", "plantilla"].includes(evento.entidad) &&
+            payload.storage_key === undefined
         ) continue;
 
         const ruta = obtenerRutaStaging(evento);
@@ -503,6 +511,12 @@ async function sincronizarUnaVez() {
 
         await subirMultimediaPendiente(eventoPreparado, url, secreto);
 
+        await subirImagenConfiguracionPendiente(
+            eventoPreparado,
+            url,
+            secreto
+        );
+
         eventoPreparado = await prepararImagenFichaSaliente(
             eventoPreparado,
             url,
@@ -526,7 +540,11 @@ async function sincronizarUnaVez() {
         signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(20000) : undefined
     });
     if (!respuesta.ok) {
-        throw new Error(`El servidor de sincronización respondió HTTP ${respuesta.status}.`);
+        const detalle = await respuesta.text();
+
+        throw new Error(
+            `El servidor de sincronización respondió HTTP ${respuesta.status}: ${detalle.slice(0, 500)}`
+        );
     }
     const datos = await respuesta.json();
     if (!Array.isArray(datos.acknowledged) || !Array.isArray(datos.rejected) ||
@@ -562,7 +580,21 @@ async function sincronizarUnaVez() {
     let resultadoEntrante;
     try {
         for (const evento of datos.events) {
-            eventosEntrantes.push(await prepararMultimediaEntrante(evento, url, secreto, archivosNuevos));
+            let eventoPreparado = await prepararMultimediaEntrante(
+                evento,
+                url,
+                secreto,
+                archivosNuevos
+            );
+
+            eventoPreparado = await prepararImagenConfiguracionEntrante(
+                eventoPreparado,
+                url,
+                secreto,
+                archivosNuevos
+            );
+
+            eventosEntrantes.push(eventoPreparado);
         }
         resultadoEntrante = await aplicarEventosEntrantes(eventosEntrantes, Number(datos.next_cursor));
     } catch (error) {
@@ -974,6 +1006,330 @@ async function procesarColaUsuarios() {
 
     return { procesados };
 }
+
+
+async function subirImagenConfiguracionPendiente(evento, url, secreto) {
+    if (
+        !["configuracion", "plantilla"].includes(evento.entidad) ||
+        evento.operacion === "DELETE"
+    ) return evento;
+
+    const payload = obtenerPayload(evento);
+
+    if (payload.storage_key === undefined) return evento;
+
+    const manifiestoValido = String(payload.storage_key).startsWith("configuracion/") &&
+        /^[a-f0-9]{64}$/i.test(String(payload.checksum_sha256 || ""));
+
+    if (!manifiestoValido) {
+        throw new Error("El manifiesto de imagen pendiente no es válido.");
+    }
+
+    if (
+        evento.entidad === "configuracion" &&
+        payload.clave !== "apariencia_explorador_personalizada"
+    ) {
+        throw new Error("El manifiesto de imagen de configuración pendiente no es válido.");
+    }
+
+    if (evento.entidad === "plantilla") {
+        let plantilla;
+
+        try {
+            plantilla = JSON.parse(payload.plantilla_json);
+        } catch {
+            throw new Error("El JSON de la plantilla pendiente no es válido.");
+        }
+
+        if (
+            !plantilla ||
+            typeof plantilla !== "object" ||
+            Array.isArray(plantilla) ||
+            !plantilla.ventana ||
+            typeof plantilla.ventana !== "object" ||
+            Array.isArray(plantilla.ventana) ||
+            typeof plantilla.ventana.fondoImagen !== "string" ||
+            !plantilla.ventana.fondoImagen.replace(/\\/g, "/")
+                .startsWith("imagenes/configuracion/")
+        ){
+            throw new Error("El fondo de la plantilla no coincide con su manifiesto.");
+        }
+    }
+
+    const ruta = obtenerRutaStaging(evento);
+    const contenido = await fs.promises.readFile(ruta);
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    if (checksum !== String(payload.checksum_sha256).toLowerCase()) {
+        throw new Error("La imagen pendiente no coincide con su checksum.");
+    }
+
+    const mimeType = MIME_IMAGENES[path.extname(ruta).toLowerCase()];
+
+    if (!mimeType || mimeType !== payload.mime_type) {
+        throw new Error("El formato de la imagen pendiente no es válido.");
+    }
+
+    const formulario = new FormData();
+    formulario.append("storage_key", payload.storage_key);
+    formulario.append("checksum_sha256", payload.checksum_sha256);
+    formulario.append("mime_type", mimeType);
+    formulario.append(
+        "file",
+        new Blob([contenido], { type: mimeType }),
+        path.basename(ruta)
+    );
+
+    const endpoint = url.replace(/\/exchange\/?$/i, "/media/upload");
+
+    const respuesta = await fetch(endpoint, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secreto}` },
+        body: formulario,
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(`No se pudo transferir la imagen pendiente (HTTP ${respuesta.status}).`);
+    }
+
+    return evento;
+}
+
+
+
+async function prepararImagenConfiguracionEntrante(
+    evento,
+    url,
+    secreto,
+    archivosNuevos = []
+) {
+    if (
+        !["configuracion", "plantilla"].includes(evento.entidad) ||
+        evento.operacion === "DELETE"
+    ) return parsearPayload(evento);
+
+    const payload = obtenerPayload(evento);
+
+    if (payload.storage_key === undefined) {
+        return parsearPayload(evento);
+    }
+
+    if (
+        !String(payload.storage_key).startsWith("configuracion/") ||
+        !/^[a-f0-9]{64}$/i.test(String(payload.checksum_sha256 || "")) ||
+        !UUID_RE.test(String(evento.sync_id || "")) ||
+        !Number.isSafeInteger(Number(evento.version_resultado)) ||
+        Number(evento.version_resultado) < 1
+    ) {
+        throw new Error("El manifiesto de imagen recibido no es válido.");
+    }
+
+    if (
+        evento.entidad === "configuracion" &&
+        payload.clave !== "apariencia_explorador_personalizada"
+    ) {
+        throw new Error("El manifiesto de imagen de configuración recibida no es válido.");
+    }
+
+    const extension = path.extname(payload.storage_key).toLowerCase();
+    const mimeType = MIME_IMAGENES[extension];
+
+    if (
+        ![".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(extension) ||
+        !mimeType ||
+        mimeType !== payload.mime_type
+    ) {
+        throw new Error("El formato de la imagen recibida no está permitido.");
+    }
+
+    const endpoint = url.replace(/\/exchange\/?$/i, "/media/download") +
+        "?key=" + encodeURIComponent(payload.storage_key);
+
+    const respuesta = await fetch(endpoint, {
+        headers: { authorization: `Bearer ${secreto}` },
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(`No se pudo descargar la imagen (HTTP ${respuesta.status}).`);
+    }
+
+    const contenido = Buffer.from(await respuesta.arrayBuffer());
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    if (checksum !== String(payload.checksum_sha256).toLowerCase()) {
+        throw new Error("El checksum de la imagen recibida no coincide.");
+    }
+
+    let objeto;
+    let rutaImagen;
+
+    try {
+        if (evento.entidad === "configuracion") {
+            objeto = JSON.parse(payload.valor);
+            rutaImagen = objeto?.fondoImagen;
+        } else {
+            objeto = JSON.parse(payload.plantilla_json);
+            rutaImagen = objeto?.ventana?.fondoImagen;
+        }
+    } catch {
+        throw new Error("El JSON recibido no es válido.");
+    }
+
+    if (!objeto || typeof objeto !== "object" || Array.isArray(objeto)) {
+        throw new Error("El contenido JSON recibido no tiene un formato válido.");
+    }
+
+    if (
+        evento.entidad === "plantilla" &&
+        (
+            !objeto.ventana ||
+            typeof objeto.ventana !== "object" ||
+            Array.isArray(objeto.ventana)
+        )
+    ) {
+        throw new Error("La plantilla recibida no contiene una ventana válida.");
+    }
+
+    const rutaNormalizada = typeof rutaImagen === "string"
+        ? rutaImagen.replace(/\\/g, "/")
+        : "";
+
+    let rutaRemota = "";
+
+    try {
+        rutaRemota = new URL(rutaNormalizada).pathname.replace(/^\/+/, "");
+    } catch {
+        // La ruta puede no ser una URL absoluta.
+    }
+
+    const coincideRutaLocal = rutaNormalizada.startsWith(
+        "imagenes/configuracion/"
+    );
+
+    const coincideRutaRemota = rutaRemota.endsWith(
+        String(payload.storage_key)
+    );
+
+    if (!coincideRutaLocal && !coincideRutaRemota) {
+        throw new Error("La ruta de imagen recibida no coincide con el manifiesto.");
+    }
+
+    const raizProyecto = obtenerRaizDatos();
+    const carpeta = path.join(raizProyecto, "imagenes", "configuracion");
+
+    await fs.promises.mkdir(carpeta, { recursive: true });
+
+    const nombre = `${evento.sync_id}-v${evento.version_resultado}${extension}`;
+    const destino = path.join(carpeta, nombre);
+    const temporal = destino + ".sync-tmp";
+
+    let existia = false;
+
+    try {
+        const contenidoExistente = await fs.promises.readFile(destino);
+        const checksumExistente = createHash("sha256")
+            .update(contenidoExistente)
+            .digest("hex");
+
+        if (checksumExistente !== checksum) {
+            throw new Error(
+                "Ya existe una imagen local con contenido diferente para este evento."
+            );
+        }
+
+        existia = true;
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+
+    if (!existia) {
+        let temporalCreado = false;
+
+        try {
+            await fs.promises.writeFile(temporal, contenido, { flag: "wx" });
+            temporalCreado = true;
+
+            await fs.promises.rename(temporal, destino);
+            temporalCreado = false;
+
+        } catch (error) {
+            if (temporalCreado) {
+                try {
+                    await fs.promises.unlink(temporal);
+                } catch (errorLimpieza) {
+                    if (errorLimpieza.code !== "ENOENT") throw errorLimpieza;
+                }
+            }
+
+            if (!["EEXIST", "EPERM"].includes(error.code)) throw error;
+
+            let contenidoExistente;
+
+            try {
+                contenidoExistente = await fs.promises.readFile(destino);
+            } catch (errorDestino) {
+                if (errorDestino.code === "ENOENT") throw error;
+                throw errorDestino;
+            }
+
+            const checksumExistente = createHash("sha256")
+                .update(contenidoExistente)
+                .digest("hex");
+
+            if (checksumExistente !== checksum) {
+                throw new Error(
+                    "La imagen local existente no coincide con el evento recibido."
+                );
+            }
+
+            existia = true;
+        }
+    }
+
+    if (!existia) {
+        archivosNuevos.push({
+            evento_id: evento.evento_id,
+            ruta: destino
+        });
+    }
+
+    const rutaLocal = path.relative(raizProyecto, destino)
+        .split(path.sep)
+        .join("/");
+
+    const objetoActualizado = evento.entidad === "configuracion"
+        ? {
+            ...objeto,
+            fondoImagen: rutaLocal
+        }
+        : {
+            ...objeto,
+            ventana: {
+                ...objeto.ventana,
+                fondoImagen: rutaLocal
+            }
+        };
+
+    return {
+        ...evento,
+        payload_json: evento.entidad === "configuracion"
+            ? {
+                ...payload,
+                valor: JSON.stringify(objetoActualizado)
+            }
+            : {
+                ...payload,
+                plantilla_json: JSON.stringify(objetoActualizado)
+            }
+    };
+}
+
 
 module.exports = {
     sincronizarUnaVez,

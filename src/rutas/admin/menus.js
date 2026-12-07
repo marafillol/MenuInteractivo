@@ -4,7 +4,7 @@ const router = express.Router();
 const upload = require("../../config/multer");
 
 const controladorMenus =
-require("../../controladores/menus");
+    require("../../controladores/menus");
 
 
 // ===============================
@@ -12,11 +12,10 @@ require("../../controladores/menus");
 // ===============================
 
 const autenticarSupabase =
-require("../../middleware/autenticarSupabase");
+    require("../../middleware/autenticarSupabase");
 
 const verificarRol =
-require("../../middleware/verificarRol");
-
+    require("../../middleware/verificarRol");
 
 // ===============================
 // OBTENER MENÚS
@@ -24,21 +23,11 @@ require("../../middleware/verificarRol");
 // ===============================
 
 router.get(
-
     "/",
-
     autenticarSupabase,
-
-    verificarRol(
-        "admin",
-        "editor",
-        "consulta"
-    ),
-
+    verificarRol("admin", "editor", "consulta"),
     controladorMenus.listarMenus
-
 );
-
 
 // ===============================
 // CREAR MENÚ
@@ -46,20 +35,11 @@ router.get(
 // ===============================
 
 router.post(
-
     "/",
-
     autenticarSupabase,
-
-    verificarRol(
-        "admin",
-        "editor"
-    ),
-
+    verificarRol("admin", "editor"),
     upload.single("imagen"),
-
     controladorMenus.crearMenu
-
 );
 
 
@@ -69,21 +49,11 @@ router.post(
 // ===============================
 
 router.get(
-
     "/:id",
-
     autenticarSupabase,
-
-    verificarRol(
-        "admin",
-        "editor",
-        "consulta"
-    ),
-
+    verificarRol("admin", "editor", "consulta"),
     controladorMenus.obtenerMenu
-
 );
-
 
 // ===============================
 // ACTUALIZAR MENÚ
@@ -91,22 +61,12 @@ router.get(
 // ===============================
 
 router.put(
-
     "/:id",
-
     autenticarSupabase,
-
-    verificarRol(
-        "admin",
-        "editor"
-    ),
-
+    verificarRol("admin", "editor"),
     upload.single("imagen"),
-
     controladorMenus.actualizarMenu
-
 );
-
 
 // ===============================
 // ELIMINAR MENÚ
@@ -114,19 +74,10 @@ router.put(
 // ===============================
 
 router.delete(
-
     "/:id",
-
     autenticarSupabase,
-
-    verificarRol(
-        "admin",
-        "editor"
-    ),
-
+    verificarRol("admin", "editor"),
     controladorMenus.eliminarMenu
-
 );
-
 
 module.exports = router;

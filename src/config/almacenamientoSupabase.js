@@ -56,16 +56,30 @@ const subirArchivo = async (archivo, carpeta) => {
 };
 
 const validarStorageKey = (storageKey) => {
-    if (typeof storageKey !== "string" ||
-        !(storageKey.startsWith("multimedia/") || storageKey.startsWith("fichas/"))) {
+    if (
+        typeof storageKey !== "string" ||
+        !(
+            storageKey.startsWith("multimedia/") ||
+            storageKey.startsWith("fichas/") ||
+            storageKey.startsWith("configuracion/")
+        )
+    ) {
         throw new Error("La clave de almacenamiento no es válida.");
     }
+
     const segmentos = storageKey.split("/");
-    if (segmentos.length < 3 || segmentos.some((segmento) =>
-        !/^[a-zA-Z0-9._-]+$/.test(segmento) || segmento === "." || segmento === ".."
-    )) {
+
+    if (
+        segmentos.length < 3 ||
+        segmentos.some((segmento) =>
+            !/^[a-zA-Z0-9._-]+$/.test(segmento) ||
+            segmento === "." ||
+            segmento === ".."
+        )
+    ) {
         throw new Error("La clave de almacenamiento no es válida.");
     }
+
     return storageKey;
 };
 

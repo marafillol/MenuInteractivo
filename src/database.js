@@ -408,6 +408,19 @@ db.preparar = () => {
         if (!nombres.has("password_hash")) {
             await ejecutarSQLite("ALTER TABLE usuario ADD COLUMN password_hash TEXT");
         }
+
+        // Apariencia independiente del explorador para cada menú.
+        // NULL significa que el menú hereda la apariencia general.
+        const columnasMenu = await consultarSQLite("PRAGMA table_info(menu)");
+        const nombresColumnasMenu = new Set(
+            columnasMenu.map((columna) => columna.name)
+        );
+
+        if (!nombresColumnasMenu.has("apariencia_explorador_json")) {
+            await ejecutarSQLite(
+                "ALTER TABLE menu ADD COLUMN apariencia_explorador_json TEXT"
+            );
+        }
         // Cola independiente para operaciones de usuarios vinculados a Supabase.
         // Permite conservar cambios pendientes aunque no haya conexión.
         await ejecutarSQLite(`

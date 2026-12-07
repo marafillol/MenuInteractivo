@@ -2258,12 +2258,6 @@ select {
 }
 
 
-#moduloPlantillas .preview-fichas .tarjetaFicha[data-forma-ficha="circular"] {
-    aspect-ratio: 1 / 1;
-    border-radius: 50%;
-    overflow: hidden;
-}
-
 #moduloPlantillas .preview-fichas .tarjetaFicha[data-forma-ficha="redondeada"] {
     border-radius: var(--plantilla-radio-borde, 20px);
     overflow: hidden;

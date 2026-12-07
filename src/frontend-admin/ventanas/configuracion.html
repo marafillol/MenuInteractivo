@@ -1,154 +1,782 @@
+
 <section class="ventana ventana-configuracion">
+
+    <!-- =====================================================
+         ENCABEZADO
+         ===================================================== -->
 
     <div class="cabecera-configuracion">
         <div>
             <h2>Configuración</h2>
-            <p>Definí la orientación y la inactividad del tótem del museo.</p>
+            <p>
+                Administrá el funcionamiento, la apariencia
+                y las opciones generales del tótem del museo.
+            </p>
         </div>
     </div>
 
 
     <!-- =====================================================
-         CONFIGURACIÓN DEL TÓTEM
+         01. FUNCIONAMIENTO DEL TÓTEM
          ===================================================== -->
 
-    <form id="formularioEstiloVisitante" class="formulario-estilo-visitante">
+    <div class="grupo-configuracion">
 
-        <!-- =================================================
-             ORIENTACIÓN DEL TÓTEM
-             ================================================= -->
-
-        <section class="bloque-configuracion">
+        <div class="encabezado-grupo-configuracion">
 
             <span class="referencia-configuracion">
-                TÓTEM
+                01 · FUNCIONAMIENTO
             </span>
 
-            <h3>Orientación de pantalla</h3>
-
-
-            <label for="orientacionTotemConfiguracion">
-                Modo de giro
-            </label>
-
-            <select id="orientacionTotemConfiguracion">
-
-                <option value="horizontal">
-                    Horizontal (Normal)
-                </option>
-
-                <option value="right">
-                    Vertical (Giro a la derecha 90°)
-                </option>
-
-                <option value="left">
-                    Vertical (Giro a la izquierda -90°)
-                </option>
-
-            </select>
-
+            <h3>Configuración del tótem</h3>
 
             <p class="ayuda-configuracion">
-                Define la orientación de la interfaz del tótem
-                según la posición física del monitor.
+                Definí cómo se muestra y cómo responde
+                la pantalla de visita del museo.
             </p>
-
-        </section>
-
-
-        <!-- =================================================
-             INACTIVIDAD DEL TÓTEM
-             ================================================= -->
-
-        <section class="bloque-configuracion">
-
-            <span class="referencia-configuracion">
-                TÓTEM
-            </span>
-
-            <h3>Inactividad</h3>
-
-
-            <label for="tiempoInactividadConfiguracion">
-                Volver al inicio tras (segundos)
-            </label>
-
-            <input
-                    type="number"
-                    id="tiempoInactividadConfiguracion"
-                    min="0"
-                    step="1"
-                    value="0"
-            >
-
-
-            <p class="ayuda-configuracion">
-                Si nadie toca el tótem durante este tiempo, la pantalla
-                se recarga y vuelve al inicio.
-                0 = desactivado. Mínimo 10 segundos.
-            </p>
-
-        </section>
-
-
-        <!-- =================================================
-             GUARDAR
-             ================================================= -->
-
-        <div class="acciones-configuracion">
-
-            <button
-                    type="submit"
-                    class="btn-guardar-configuracion"
-            >
-                Guardar configuración
-            </button>
 
         </div>
 
 
-        <p
-                id="mensajeConfiguracion"
-                class="mensaje-configuracion"
-                aria-live="polite"
-        ></p>
+        <form id="formularioEstiloVisitante" class="formulario-estilo-visitante">
 
-    </form>
+            <!-- ORIENTACIÓN -->
+
+            <section class="bloque-configuracion">
+
+                <span class="referencia-configuracion">
+                    PANTALLA
+                </span>
+
+                <h3>Orientación de pantalla</h3>
+
+                <label for="orientacionTotemConfiguracion">
+                    Modo de giro
+                </label>
+
+                <select id="orientacionTotemConfiguracion">
+
+                    <option value="horizontal">
+                        Horizontal (Normal)
+                    </option>
+
+                    <option value="right">
+                        Vertical (Giro a la derecha 90°)
+                    </option>
+
+                    <option value="left">
+                        Vertical (Giro a la izquierda -90°)
+                    </option>
+
+                </select>
+
+                <p class="ayuda-configuracion">
+                    Define la orientación de la interfaz del tótem
+                    según la posición física del monitor.
+                </p>
+
+            </section>
+
+
+            <!-- INACTIVIDAD -->
+
+            <section class="bloque-configuracion">
+
+                <span class="referencia-configuracion">
+                    TIEMPO DE ESPERA
+                </span>
+
+                <h3>Inactividad</h3>
+
+                <label for="tiempoInactividadConfiguracion">
+                    Volver al inicio tras (segundos)
+                </label>
+
+                <input
+                        type="number"
+                        id="tiempoInactividadConfiguracion"
+                        min="0"
+                        step="1"
+                        value="0"
+                >
+
+                <p class="ayuda-configuracion">
+                    Si nadie toca el tótem durante este tiempo,
+                    la pantalla se recarga y vuelve al inicio.
+                    0 = desactivado. Mínimo 10 segundos.
+                </p>
+
+            </section>
+
+
+            <!-- GUARDAR -->
+
+            <div class="acciones-configuracion">
+
+                <button
+                        type="submit"
+                        class="btn-guardar-configuracion"
+                >
+                    Guardar configuración
+                </button>
+
+            </div>
+
+            <p
+                    id="mensajeConfiguracion"
+                    class="mensaje-configuracion"
+                    aria-live="polite"
+            ></p>
+
+        </form>
+
+    </div>
 
 
     <!-- =====================================================
-         COPIA DE SEGURIDAD
+         02. PERSONALIZACIÓN VISUAL
          ===================================================== -->
 
-    <section class="bloque-configuracion bloque-respaldo">
+    <div class="grupo-configuracion">
 
-        <span class="referencia-configuracion">
-            SISTEMA
-        </span>
+        <div class="encabezado-grupo-configuracion">
 
-        <h3>Copia de seguridad</h3>
+            <span class="referencia-configuracion">
+                02 · PERSONALIZACIÓN
+            </span>
 
-        <p class="ayuda-configuracion">
-            Descarga un archivo .zip con los datos de la base de datos
-            y todos los archivos del almacenamiento (fotos, videos, etc.).
-            Puede tardar varios minutos según la cantidad de archivos;
-            no cierres esta ventana mientras se genera.
-        </p>
+            <h3>Personalización visual</h3>
 
-        <button
-                type="button"
-                id="btnCopiaSeguridad"
-                class="btn-guardar-configuracion"
-        >
-            Descargar copia de seguridad
-        </button>
+            <p class="ayuda-configuracion">
+                Personalizá los elementos visuales que forman
+                parte de la experiencia de visita del museo.
+            </p>
 
-        <p
-                id="mensajeCopiaSeguridad"
-                class="mensaje-configuracion"
-                aria-live="polite"
-        ></p>
+        </div>
 
-    </section>
+
+        <!-- =================================================
+             A. FICHAS DEL MENÚ GENERAL
+             ================================================= -->
+
+        <section class="bloque-configuracion bloque-apariencia-general">
+
+            <span class="referencia-configuracion">
+                01 · TARJETAS
+            </span>
+
+            <h3>Fichas del menú general</h3>
+
+            <p class="ayuda-configuracion">
+                Configurá cómo se ven las tarjetas cuando
+                se muestran todas las fichas del museo.
+                No modifica las plantillas de los submenús.
+            </p>
+
+
+            <!-- APARIENCIA DE LAS TARJETAS -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Colores de las fichas</h4>
+
+                <p class="ayuda-configuracion">
+                    Elegí los colores del fondo, los bordes
+                    y los textos de las tarjetas.
+                </p>
+
+                <div class="campo-apariencia-general">
+
+                    <label for="colorFondoAparienciaGeneral">
+                        Fondo de las tarjetas
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorFondoAparienciaGeneral"
+                            value="#041018"
+                    >
+
+                </div>
+
+
+                <div class="campo-apariencia-general">
+
+                    <label for="colorBordeAparienciaGeneral">
+                        Bordes y detalles
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorBordeAparienciaGeneral"
+                            value="#C5A46D"
+                    >
+
+                </div>
+
+
+                <div class="campo-apariencia-general">
+
+                    <label for="colorTextoAparienciaGeneral">
+                        Texto
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorTextoAparienciaGeneral"
+                            value="#EEE9DC"
+                    >
+
+                </div>
+
+            </div>
+
+
+            <!-- DISTRIBUCIÓN DE LAS TARJETAS -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Distribución de las fichas</h4>
+
+                <p class="ayuda-configuracion">
+                    Elegí la forma de las tarjetas y cuántas
+                    columnas se muestran en pantalla.
+                </p>
+
+                <div class="campo-apariencia-general">
+
+                    <label for="formaAparienciaGeneral">
+                        Forma de las tarjetas
+                    </label>
+
+                    <select id="formaAparienciaGeneral">
+
+                        <option value="rectangular">
+                            Rectangular (original)
+                        </option>
+
+                        <option value="cuadrada">
+                            Cuadrada
+                        </option>
+
+                        <option value="redondeada">
+                            Redondeada
+                        </option>
+
+                    </select>
+
+                </div>
+
+
+                <div class="campo-apariencia-general">
+
+                    <label for="columnasAparienciaGeneral">
+                        Cantidad de columnas
+                    </label>
+
+                    <select id="columnasAparienciaGeneral">
+
+                        <option value="0">
+                            Automático (original)
+                        </option>
+
+                        <option value="1">1 columna</option>
+                        <option value="2">2 columnas</option>
+                        <option value="3">3 columnas</option>
+                        <option value="4">4 columnas</option>
+                        <option value="5">5 columnas</option>
+                        <option value="6">6 columnas</option>
+
+                    </select>
+
+                </div>
+
+            </div>
+
+
+            <!-- ACCIONES -->
+
+            <div class="acciones-configuracion">
+
+                <button
+                        type="button"
+                        id="btnGuardarAparienciaGeneral"
+                        class="btn-guardar-configuracion"
+                >
+                    Guardar apariencia
+                </button>
+
+                <button
+                        type="button"
+                        id="btnRestaurarAparienciaGeneral"
+                        class="btn-guardar-configuracion"
+                >
+                    Restaurar apariencia original
+                </button>
+
+            </div>
+
+            <p
+                    id="mensajeAparienciaGeneral"
+                    class="mensaje-configuracion"
+                    aria-live="polite"
+            ></p>
+
+        </section>
+
+
+        <!-- =================================================
+             B. ESTÉTICA DEL EXPLORADOR
+             ================================================= -->
+
+        <section class="bloque-configuracion bloque-apariencia-explorador">
+
+            <span class="referencia-configuracion">
+                02 · PANTALLA DE NAVEGACIÓN
+            </span>
+
+            <h3>Estética del menú general (explorador)</h3>
+
+            <p class="ayuda-configuracion">
+                Personalizá la apariencia de la pantalla
+                donde los visitantes recorren las fichas:
+                encabezado, navegación, índice y búsqueda.
+                No modifica las tarjetas ni las plantillas
+                de los submenús.
+            </p>
+
+
+            <!-- COLORES -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Colores de la pantalla</h4>
+
+                <p class="ayuda-configuracion">
+                    Definí los colores principales de los distintos
+                    sectores de la pantalla de navegación.
+                </p>
+
+
+
+
+                <div class="campo-apariencia-explorador">
+
+                    <label for="colorPanelExplorador">
+                        Color de paneles
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorPanelExplorador"
+                            value="#041018"
+                    >
+
+                </div>
+
+
+
+                <div class="campo-apariencia-explorador">
+
+                    <label for="colorTextoExplorador">
+                        Color del texto
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorTextoExplorador"
+                            value="#EEE9DC"
+                    >
+
+                </div>
+
+
+                <div class="campo-apariencia-explorador">
+
+                    <label for="colorAcentoExplorador">
+                        Color de detalles y acentos
+                    </label>
+
+                    <input
+                            type="color"
+                            id="colorAcentoExplorador"
+                            value="#DBB060"
+                    >
+
+                </div>
+
+            </div>
+
+
+            <!-- IMAGEN DE FONDO -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Imagen de fondo</h4>
+
+                <p class="ayuda-configuracion">
+                    Podés utilizar una imagen para personalizar
+                    el fondo de la pantalla de navegación.
+                </p>
+
+
+                <div class="campo-apariencia-explorador">
+
+                    <label for="imagenFondoExplorador">
+                        Seleccionar imagen
+                    </label>
+
+                    <input
+                            type="file"
+                            id="imagenFondoExplorador"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                    >
+
+                    <p class="ayuda-configuracion">
+                        Formatos permitidos: JPG, PNG, WEBP y GIF.
+                        Tamaño máximo: 10 MB.
+                    </p>
+
+
+                    <!-- VISTA PREVIA -->
+
+                    <div
+                            id="vistaPreviaFondoExplorador"
+                            class="vista-previa-fondo-explorador"
+                            hidden
+                    >
+
+                        <img
+                                id="imagenActualFondoExplorador"
+                                alt="Vista previa del fondo del explorador"
+                        >
+
+                    </div>
+
+
+                    <!-- SUBIR IMAGEN -->
+
+                    <button
+                            type="button"
+                            id="btnSubirFondoExplorador"
+                            class="btn-guardar-configuracion"
+                    >
+                        Subir imagen de fondo
+                    </button>
+
+                </div>
+
+            </div>
+
+
+            <!-- GUARDAR ESTÉTICA -->
+
+            <div class="acciones-configuracion">
+
+                <button
+                        type="button"
+                        id="btnGuardarAparienciaExplorador"
+                        class="btn-guardar-configuracion"
+                >
+                    Guardar estética
+                </button>
+
+                <button
+                        type="button"
+                        id="btnRestaurarAparienciaExplorador"
+                        class="btn-guardar-configuracion"
+                >
+                    Restaurar estética original
+                </button>
+
+            </div>
+
+
+            <p
+                    id="mensajeAparienciaExplorador"
+                    class="mensaje-configuracion"
+                    aria-live="polite"
+            ></p>
+
+        </section>
+
+
+
+        <!-- =================================================
+             C. TEXTOS GENERALES DEL MENÚ
+             ================================================= -->
+
+        <section class="bloque-configuracion">
+
+    <span class="referencia-configuracion">
+        03 · TEXTOS GENERALES
+    </span>
+
+            <h3>Textos del menú general</h3>
+
+            <p class="ayuda-configuracion">
+                Personalizá los textos que aparecen en la pantalla
+                principal, el índice, el buscador, las fichas
+                y las historias del menú general.
+            </p>
+
+            <!-- ENCABEZADO -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Encabezado principal</h4>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoEncabezadoSuperior">Texto superior</label>
+                    <input type="text" id="textoEncabezadoSuperior">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoTituloPrincipal">Título principal</label>
+                    <input type="text" id="textoTituloPrincipal">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoSubtitulo">Subtítulo</label>
+                    <input type="text" id="textoSubtitulo">
+                </div>
+
+
+            </div>
+
+            <!-- ÍNDICE -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Índice y navegación</h4>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoBotonIndice">Botón del índice</label>
+                    <input type="text" id="textoBotonIndice">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoTituloIndice">Título del índice</label>
+                    <input type="text" id="textoTituloIndice">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoTituloEtiquetas">Título de etiquetas</label>
+                    <input type="text" id="textoTituloEtiquetas">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoEtiquetaIndice">Etiqueta del índice</label>
+                    <input type="text" id="textoEtiquetaIndice">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoIndiceVacio">Mensaje de índice vacío</label>
+                    <input type="text" id="textoIndiceVacio">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoMenusVacios">Mensaje sin menús</label>
+                    <input type="text" id="textoMenusVacios">
+                </div>
+
+            </div>
+
+            <!-- BUSCADOR -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Buscador</h4>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoBotonBuscar">Botón de búsqueda</label>
+                    <input type="text" id="textoBotonBuscar">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoTituloBuscador">Título del buscador</label>
+                    <input type="text" id="textoTituloBuscador">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoEtiquetaBuscador">Etiqueta del buscador</label>
+                    <input type="text" id="textoEtiquetaBuscador">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoPlaceholderBuscador">Texto de ayuda para buscar</label>
+                    <input type="text" id="textoPlaceholderBuscador">
+                </div>
+
+            </div>
+
+            <!-- FICHAS -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Fichas</h4>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoIdentificadorFicha">Identificador de ficha</label>
+                    <input type="text" id="textoIdentificadorFicha">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoBotonVerFicha">Botón para ver ficha</label>
+                    <input type="text" id="textoBotonVerFicha">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoFichasVacias">Mensaje sin resultados</label>
+                    <input type="text" id="textoFichasVacias">
+                </div>
+
+            </div>
+
+            <!-- HISTORIA -->
+
+            <div class="subgrupo-apariencia">
+
+                <h4>Historia de las fichas</h4>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoOrganismoHistoriaGeneral">Texto del encabezado</label>
+                    <input type="text" id="textoOrganismoHistoriaGeneral">
+                </div>
+
+                <div class="campo-apariencia-explorador">
+                    <label for="textoPieHistoriaGeneral">Texto del pie</label>
+                    <input type="text" id="textoPieHistoriaGeneral">
+                </div>
+
+            </div>
+
+            <!-- ACCIONES -->
+
+            <div class="acciones-configuracion">
+
+                <button
+                        type="button"
+                        id="btnGuardarTextosHistoriaGeneral"
+                        class="btn-guardar-configuracion"
+                >
+                    Guardar textos
+                </button>
+
+                <button
+                        type="button"
+                        id="btnRestaurarTextosHistoriaGeneral"
+                        class="btn-guardar-configuracion"
+                >
+                    Restaurar textos originales
+                </button>
+            </div>
+
+            <p
+                    id="mensajeTextosHistoriaGeneral"
+                    class="mensaje-configuracion"
+                    aria-live="polite"
+            ></p>
+
+        </section>
+
+
+    </div>
+
+
+    <!-- =====================================================
+         03. ADMINISTRACIÓN DEL SISTEMA
+         ===================================================== -->
+
+    <div class="grupo-configuracion">
+
+        <div class="encabezado-grupo-configuracion">
+
+            <span class="referencia-configuracion">
+                03 · SISTEMA
+            </span>
+
+            <h3>Administración del sistema</h3>
+
+            <p class="ayuda-configuracion">
+                Herramientas para proteger y conservar
+                la información del museo.
+            </p>
+
+        </div>
+
+
+        <!-- COPIA DE SEGURIDAD -->
+
+        <section class="bloque-configuracion bloque-respaldo">
+
+            <span class="referencia-configuracion">
+                RESPALDO DE DATOS
+            </span>
+
+            <h3>Copia de seguridad</h3>
+
+            <p class="ayuda-configuracion">
+                Descargá un archivo .zip con los datos de la base
+                de datos y todos los archivos del almacenamiento
+                (fotos, videos, etc.).
+
+                Puede tardar varios minutos según la cantidad
+                de archivos. No cierres esta ventana mientras
+                se genera.
+            </p>
+
+            <button
+                    type="button"
+                    id="btnCopiaSeguridad"
+                    class="btn-guardar-configuracion"
+            >
+                Descargar copia de seguridad
+            </button>
+
+            <p
+                    id="mensajeCopiaSeguridad"
+                    class="mensaje-configuracion"
+                    aria-live="polite"
+            ></p>
+
+        </section>
+
+    </div>
+
+    <!-- MODAL DE CONFIRMACIÓN DE CONFIGURACIÓN -->
+    <div id="modalConfirmacionConfiguracion"
+         class="modal-confirmacion-configuracion modal-oculto"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="tituloModalConfiguracion">
+
+        <div class="contenido-modal-configuracion">
+
+            <h3 id="tituloModalConfiguracion">
+                Confirmar restauración
+            </h3>
+
+            <p id="mensajeModalConfiguracion"></p>
+
+            <div class="acciones-modal-configuracion">
+
+                <button type="button"
+                        id="btnCancelarModalConfiguracion"
+                        class="btn-cancelar-modal-configuracion">
+                    Cancelar
+                </button>
+
+                <button type="button"
+                        id="btnAceptarModalConfiguracion"
+                        class="btn-aceptar-modal-configuracion">
+                    Restaurar
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
 
 </section>

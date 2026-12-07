@@ -5,7 +5,9 @@ const { esModoSupabase } = require("../config/modoServidor");
 const db = require("../database");
 const { secretoValido, ENTIDADES, procesarLote } = require("../servicios/sincronizacion/protocolo");
 const { estaPreparado } = require("../servicios/sincronizacion/esquema");
-
+const {
+    prepararEventoImagenPlantilla
+} = require("../servicios/sincronizacion/imagenPlantilla");
 const Usuario = require("../modelos/usuario");
 const {
     estaSupabaseAuthConfigurado,
@@ -28,11 +30,21 @@ function credencialValida(req) {
 }
 
 function storageKeyValida(storageKey) {
-    if (typeof storageKey !== "string" ||
-        !(storageKey.startsWith("multimedia/") || storageKey.startsWith("fichas/"))) return false;
+    if (
+        typeof storageKey !== "string" ||
+        !(
+            storageKey.startsWith("multimedia/") ||
+            storageKey.startsWith("fichas/") ||
+            storageKey.startsWith("configuracion/")
+        )
+    ) return false;
+
     const segmentos = storageKey.split("/");
+
     return segmentos.length >= 3 && segmentos.every((segmento) =>
-        /^[a-zA-Z0-9._-]+$/.test(segmento) && segmento !== "." && segmento !== ".."
+        /^[a-zA-Z0-9._-]+$/.test(segmento) &&
+        segmento !== "." &&
+        segmento !== ".."
     );
 }
 
@@ -308,22 +320,96 @@ router.post("/exchange", async (req, res) => {
 
         const almacenamiento = require("../config/almacenamientoSupabase");
         const eventosPreparados = await Promise.all(eventos.map(async (evento) => {
-            if (evento.entidad !== "multimedia" || evento.operacion === "DELETE") return evento;
+            if (evento.operacion === "DELETE") return evento;
+
             const payload = evento.payload_json && typeof evento.payload_json === "object"
                 ? evento.payload_json
                 : JSON.parse(evento.payload_json || "{}");
-            const archivo = await almacenamiento.descargarArchivoSincronizado(payload.storage_key);
-            const checksum = createHash("sha256").update(archivo).digest("hex");
-            if (checksum !== payload.checksum_sha256) {
-                throw new Error("El checksum multimedia remoto no coincide.");
-            }
-            return {
-                ...evento,
-                payload_json: {
-                    ...payload,
-                    ruta_archivo: almacenamiento.obtenerUrlPublica(payload.storage_key)
+
+            // Las imágenes de multimedia mantienen su tratamiento actual.
+            if (evento.entidad === "multimedia") {
+                const archivo = await almacenamiento.descargarArchivoSincronizado(payload.storage_key);
+                const checksum = createHash("sha256").update(archivo).digest("hex");
+
+                if (checksum !== payload.checksum_sha256) {
+                    throw new Error("El checksum multimedia remoto no coincide.");
                 }
-            };
+
+                return {
+                    ...evento,
+                    payload_json: {
+                        ...payload,
+                        ruta_archivo: almacenamiento.obtenerUrlPublica(payload.storage_key)
+                    }
+                };
+            }
+
+            // Las imágenes de apariencia del explorador se transfieren
+            // mediante un manifiesto independiente del valor de configuración.
+            if (
+                evento.entidad === "configuracion" &&
+                payload.storage_key !== undefined
+            ) {
+                if (
+                    payload.clave !== "apariencia_explorador_personalizada" ||
+                    !String(payload.storage_key).startsWith("configuracion/") ||
+                    !/^[a-f0-9]{64}$/i.test(String(payload.checksum_sha256 || ""))
+                ) {
+                    throw new Error("El manifiesto de imagen de configuración no es válido.");
+                }
+
+                const extension = require("node:path").extname(payload.storage_key).toLowerCase();
+
+                if (![".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(extension)) {
+                    throw new Error("El formato de imagen de configuración no está permitido.");
+                }
+
+                const archivo = await almacenamiento.descargarArchivoSincronizado(payload.storage_key);
+                const checksum = createHash("sha256").update(archivo).digest("hex");
+
+                if (checksum !== String(payload.checksum_sha256).toLowerCase()) {
+                    throw new Error("El checksum de la imagen de configuración no coincide.");
+                }
+
+                let valor;
+
+                try {
+                    valor = JSON.parse(payload.valor);
+                } catch {
+                    throw new Error("La apariencia del explorador recibida no contiene un JSON válido.");
+                }
+
+                if (
+                    !valor ||
+                    typeof valor !== "object" ||
+                    typeof valor.fondoImagen !== "string" ||
+                    !valor.fondoImagen
+                ) {
+                    throw new Error("La apariencia recibida no contiene una imagen de fondo válida.");
+                }
+
+                return {
+                    ...evento,
+                    payload_json: {
+                        ...payload,
+                        valor: JSON.stringify({
+                            ...valor,
+                            fondoImagen: almacenamiento.obtenerUrlPublica(payload.storage_key)
+                        })
+                    }
+                };
+            }
+
+            // Las imágenes de fondo de las ventanas de plantillas
+            // se transfieren mediante el manifiesto independiente.
+            if (
+                evento.entidad === "plantilla" &&
+                payload.storage_key !== undefined
+            ) {
+                return prepararEventoImagenPlantilla(evento, almacenamiento);
+            }
+
+            return evento;
         }));
         const resultado = await db.withTransaction(async (consultar) => {
             await consultar(`

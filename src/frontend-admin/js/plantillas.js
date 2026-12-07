@@ -23,32 +23,63 @@ let plantillaEditando = null;
 let indiceCampoEditando = null;
 let campoEliminar = null;
 let plantillaEliminar = null;
+let archivoFondoVentanaPendiente = null;
+let rutaFondoVentanaSubidoPendiente = null;
+let textosGeneralesPlantillas = null;
+
 
 const CONFIG_PLANTILLA_DEFAULT = {
     version: 1,
 
     interfaz: {
-        vista: "grid",
-        columnas: 4,
-        formaFicha: "circular",
-        ordenFichas: "titulo_asc",
-
-        mostrarImagen: true,
-        mostrarResumen: true,
-        mostrarEtiquetas: true,
-        mostrarBuscador: true,
-        mostrarIndice: true
+        ordenFichas: "titulo_asc"
     },
 
+    // MISMA CONFIGURACIÓN DE FICHAS QUE TODOS
     apariencia: {
-        colorPrincipal: "#163A61",
-        colorSecundario: "#C7A85B",
-        colorFondo: "#E8E0CF",
-        colorTexto: "#222222",
-        fuenteTitulo: "Courier New",
-        fuenteTexto: "Arial",
-        radioBorde: 8
+        colorFondo: "#041018",
+        colorBorde: "#C5A46D",
+        colorTexto: "#EEE9DC",
+        forma: "rectangular",
+        columnas: 0
     },
+
+    // APARIENCIA PROPIA DE LA VENTANA
+    ventana: {
+        colorPanel: "#041018",
+        colorTexto: "#EEE9DC",
+        colorAcento: "#DBB060",
+        fondoImagen: null
+    },
+
+    textos: {
+        encabezadoSuperior: "ARCHIVO HISTÓRICO · 1982",
+        tituloPrincipal: "MALVINAS ARGENTINAS",
+        subtitulo: "VETERANOS · MEMORIA · HISTORIA · HOMENAJE",
+        botonIndice: "ÍNDICE",
+        tituloIndice: "Índice de veteranos",
+        tituloEtiquetas: "ETIQUETAS",
+        etiquetaIndice: "ARCHIVO",
+        indiceVacio: "El índice de veteranos aparecerá aquí.",
+        menusVacios: "No hay menús disponibles.",
+
+        botonBuscar: "BUSCAR",
+        tituloBuscador: "Buscar veterano",
+        etiquetaBuscador: "CONSULTA DE ARCHIVO",
+        placeholderBuscador: "Escriba el nombre del veterano...",
+
+        identificadorFicha: "ARCHIVO",
+        botonVerFicha: "VER FICHA",
+        fichasVacias: "No se encontraron fichas.",
+
+        organismoHistoria: "Museo Malvinas · Archivo Historico",
+        pieHistoria: "Archivo Historico Digital"
+    },
+
+    // HERENCIAS INDEPENDIENTES
+    usarAparienciaGeneralFichas: true,
+    usarAparienciaGeneralExplorador: true,
+    usarTextosGenerales: true,
 
     estructura: {
         campos: []
@@ -69,31 +100,79 @@ function crearPlantillaDefault() {
 
 // =======================================================
 // NORMALIZAR CONFIGURACIÓN
-// Completa valores faltantes y descarta propiedades
-// antiguas que ya no se utilizan.
+// Completa valores faltantes y migra plantillas antiguas.
 // =======================================================
-
 function normalizarPlantilla(datos = {}) {
     const defaults = crearPlantillaDefault();
 
     const interfazRecibida = datos.interfaz || {};
     const aparienciaRecibida = datos.apariencia || {};
+    const ventanaRecibida = datos.ventana || {};
     const estructuraRecibida = datos.estructura || {};
 
+    // INTERFAZ
+    // El único ajuste de interfaz que se conserva es el orden.
     const interfaz = {
-        ...defaults.interfaz,
-        ...interfazRecibida
+        ordenFichas:
+            interfazRecibida.ordenFichas ||
+            defaults.interfaz.ordenFichas
     };
 
-    // No conservar propiedades antiguas que ya no se usan.
-    delete interfaz.tamanoFicha;
-    delete interfaz.separacion;
-
+    // APARIENCIA DE LAS FICHAS
+    // Mantiene compatibilidad con las propiedades antiguas.
     const apariencia = {
-        ...defaults.apariencia,
-        ...aparienciaRecibida
+        colorFondo:
+            aparienciaRecibida.colorFondo ??
+            defaults.apariencia.colorFondo,
+
+        colorBorde:
+            aparienciaRecibida.colorBorde ??
+            defaults.apariencia.colorBorde,
+
+        colorTexto:
+            aparienciaRecibida.colorTexto ??
+            defaults.apariencia.colorTexto,
+
+        forma:
+            aparienciaRecibida.forma ??
+            interfazRecibida.formaFicha ??
+            defaults.apariencia.forma,
+
+        columnas:
+            aparienciaRecibida.columnas ??
+            interfazRecibida.columnas ??
+            defaults.apariencia.columnas
     };
 
+    if (
+        !["rectangular", "cuadrada", "redondeada"]
+            .includes(apariencia.forma)
+    ) {
+        apariencia.forma = "rectangular";
+    }
+
+    const columnas = Number(apariencia.columnas);
+
+    apariencia.columnas =
+        Number.isInteger(columnas) &&
+        columnas >= 0 &&
+        columnas <= 6
+            ? columnas
+            : 0;
+
+    // APARIENCIA DE LA VENTANA
+    const ventana = {
+        ...defaults.ventana,
+        ...ventanaRecibida
+    };
+
+    // TEXTOS
+    const textos = {
+        ...defaults.textos,
+        ...(datos.textos || {})
+    };
+
+    // CAMPOS DINÁMICOS
     const campos = Array.isArray(estructuraRecibida.campos)
         ? estructuraRecibida.campos.map(campo => ({
             ...campo,
@@ -102,12 +181,35 @@ function normalizarPlantilla(datos = {}) {
         }))
         : [];
 
+    // MIGRACIÓN DE LA ANTIGUA HERENCIA ÚNICA
+    const herenciaAnterior = datos.usarAparienciaGeneral;
+
+    const usarAparienciaGeneralFichas =
+        datos.usarAparienciaGeneralFichas ??
+        herenciaAnterior ??
+        defaults.usarAparienciaGeneralFichas;
+
+    const usarAparienciaGeneralExplorador =
+        datos.usarAparienciaGeneralExplorador ??
+        herenciaAnterior ??
+        defaults.usarAparienciaGeneralExplorador;
+
+    const usarTextosGenerales =
+        datos.usarTextosGenerales ??
+        herenciaAnterior ??
+        defaults.usarTextosGenerales;
+
     return {
         version: datos.version ?? defaults.version,
 
         interfaz,
-
         apariencia,
+        ventana,
+        textos,
+
+        usarAparienciaGeneralFichas,
+        usarAparienciaGeneralExplorador,
+        usarTextosGenerales,
 
         estructura: {
             ...estructuraRecibida,
@@ -118,6 +220,33 @@ function normalizarPlantilla(datos = {}) {
 
 
 // =======================================================
+// CARGAR TEXTOS GENERALES DE TODOS
+// =======================================================
+
+async function cargarTextosGeneralesPlantillas() {
+    try {
+        const respuesta = await window.fetchProtegido(
+            "/api/configuracion/textos-generales"
+        );
+
+        if (!respuesta.ok) {
+            throw new Error("No se pudieron obtener los textos generales.");
+        }
+
+        textosGeneralesPlantillas = await respuesta.json();
+
+        return textosGeneralesPlantillas;
+    } catch (error) {
+        console.error(
+            "Error cargando los textos generales de TODOS:",
+            error
+        );
+
+        return null;
+    }
+}
+
+// =======================================================
 // LEER CONFIGURACIÓN DEL FORMULARIO
 // =======================================================
 
@@ -126,23 +255,22 @@ function leerConfiguracionInterfaz() {
         plantillaActual = crearPlantillaDefault();
     }
 
-    if (!plantillaActual.interfaz) {
-        plantillaActual.interfaz = {};
-    }
-
-    if (!plantillaActual.apariencia) {
-        plantillaActual.apariencia = {};
+    if (!plantillaActual.interfaz) plantillaActual.interfaz = {};
+    if (!plantillaActual.apariencia) plantillaActual.apariencia = {};
+    if (!plantillaActual.ventana) plantillaActual.ventana = {};
+    if (!plantillaActual.textos) {
+        plantillaActual.textos = crearPlantillaDefault().textos;
     }
 
     const obtenerValor = id =>
         document.getElementById(id)?.value;
 
-    const obtenerMarcado = (id, predeterminado = false) =>
+    const obtenerMarcado = (id, predeterminado = true) =>
         document.getElementById(id)?.checked ?? predeterminado;
 
-    const vista = obtenerValor("vistaPlantilla");
-    const columnas = obtenerValor("columnasPlantilla");
-    const formaFicha = obtenerValor("formaFichaPlantilla");
+    // ===================================================
+    // INTERFAZ
+    // ===================================================
 
     const ordenFichas = obtenerValor("ordenFichasPlantilla");
 
@@ -150,73 +278,116 @@ function leerConfiguracionInterfaz() {
         plantillaActual.interfaz.ordenFichas = ordenFichas;
     }
 
-    if (vista !== undefined) {
-        plantillaActual.interfaz.vista = vista;
-    }
-
-    if (columnas !== undefined) {
-        plantillaActual.interfaz.columnas =
-            Number(columnas) || 1;
-    }
-
-    if (formaFicha !== undefined) {
-        plantillaActual.interfaz.formaFicha = formaFicha;
-    }
-
-    plantillaActual.interfaz.mostrarImagen =
-        obtenerMarcado("mostrarImagenPlantilla", true);
-
-    plantillaActual.interfaz.mostrarResumen =
-        obtenerMarcado("mostrarResumenPlantilla", true);
-
-    plantillaActual.interfaz.mostrarEtiquetas =
-        obtenerMarcado("mostrarEtiquetasPlantilla", true);
-
-    plantillaActual.interfaz.mostrarBuscador =
-        obtenerMarcado("mostrarBuscadorPlantilla", true);
-
-    plantillaActual.interfaz.mostrarIndice =
-        obtenerMarcado("mostrarIndicePlantilla", true);
+    // ===================================================
+    // APARIENCIA DE LAS FICHAS
+    // ===================================================
 
     const apariencia = plantillaActual.apariencia;
 
-    const colorPrincipal = obtenerValor("colorPrincipalPlantilla");
-    const colorSecundario = obtenerValor("colorSecundarioPlantilla");
-    const colorFondo = obtenerValor("colorFondoPlantilla");
-    const colorTexto = obtenerValor("colorTextoPlantilla");
-    const fuenteTitulo = obtenerValor("fuenteTituloPlantilla");
-    const fuenteTexto = obtenerValor("fuenteTextoPlantilla");
-    const radioBorde = obtenerValor("radioBordePlantilla");
+    const camposApariencia = {
+        colorFondo: "colorFondoFichasPlantilla",
+        colorBorde: "colorBordeFichasPlantilla",
+        colorTexto: "colorTextoFichasPlantilla",
+        forma: "formaFichaPlantilla"
+    };
 
-    if (colorPrincipal !== undefined) {
-        apariencia.colorPrincipal = colorPrincipal;
+    Object.entries(camposApariencia).forEach(([propiedad, id]) => {
+        const valor = obtenerValor(id);
+
+        if (valor !== undefined) {
+            apariencia[propiedad] = valor;
+        }
+    });
+
+    const columnas = obtenerValor("columnasPlantilla");
+
+    if (columnas !== undefined && columnas !== "") {
+        const numeroColumnas = Number(columnas);
+
+        if (Number.isFinite(numeroColumnas)) {
+            apariencia.columnas = Math.max(
+                0,
+                Math.min(6, numeroColumnas)
+            );
+        }
     }
 
-    if (colorSecundario !== undefined) {
-        apariencia.colorSecundario = colorSecundario;
+    // ===================================================
+    // APARIENCIA DE LA VENTANA
+    // ===================================================
+
+    const ventana = plantillaActual.ventana;
+
+    const camposVentana = {
+        colorPanel: "colorPanelVentanaPlantilla",
+        colorTexto: "colorTextoVentanaPlantilla",
+        colorAcento: "colorAcentoVentanaPlantilla"
+    };
+
+    Object.entries(camposVentana).forEach(([propiedad, id]) => {
+        const valor = obtenerValor(id);
+
+        if (valor !== undefined) {
+            ventana[propiedad] = valor;
+        }
+    });
+
+    // ===================================================
+    // HERENCIAS INDEPENDIENTES
+    // ===================================================
+
+    plantillaActual.usarAparienciaGeneralFichas =
+        obtenerMarcado("usarAparienciaGeneralFichasPlantilla");
+
+    plantillaActual.usarAparienciaGeneralExplorador =
+        obtenerMarcado("usarAparienciaGeneralExploradorPlantilla");
+
+    plantillaActual.usarTextosGenerales =
+        obtenerMarcado("usarTextosGeneralesPlantilla");
+
+    // ===================================================
+    // TEXTOS PROPIOS
+    // ===================================================
+
+    if (!plantillaActual.usarTextosGenerales) {
+        const camposTexto = {
+            encabezadoSuperior: "textoEncabezadoSuperiorPlantilla",
+            tituloPrincipal: "textoTituloPrincipalPlantilla",
+            subtitulo: "textoSubtituloPlantilla",
+
+            botonIndice: "textoBotonIndicePlantilla",
+            tituloIndice: "textoTituloIndicePlantilla",
+            tituloEtiquetas: "textoTituloEtiquetasPlantilla",
+            etiquetaIndice: "textoEtiquetaIndicePlantilla",
+            indiceVacio: "textoIndiceVacioPlantilla",
+            menusVacios: "textoMenusVaciosPlantilla",
+
+            botonBuscar: "textoBotonBuscarPlantilla",
+            tituloBuscador: "textoTituloBuscadorPlantilla",
+            etiquetaBuscador: "textoEtiquetaBuscadorPlantilla",
+            placeholderBuscador: "textoPlaceholderBuscadorPlantilla",
+
+            identificadorFicha: "textoIdentificadorFichaPlantilla",
+            botonVerFicha: "textoBotonVerFichaPlantilla",
+            fichasVacias: "textoFichasVaciasPlantilla",
+
+            organismoHistoria: "textoOrganismoHistoriaPlantilla",
+            pieHistoria: "textoPieHistoriaPlantilla"
+        };
+
+        Object.entries(camposTexto).forEach(([propiedad, id]) => {
+            const valor = obtenerValor(id);
+
+            if (valor !== undefined) {
+                plantillaActual.textos[propiedad] = valor;
+            }
+        });
     }
 
-    if (colorFondo !== undefined) {
-        apariencia.colorFondo = colorFondo;
-    }
-
-    if (colorTexto !== undefined) {
-        apariencia.colorTexto = colorTexto;
-    }
-
-    if (fuenteTitulo !== undefined) {
-        apariencia.fuenteTitulo = fuenteTitulo;
-    }
-
-    if (fuenteTexto !== undefined) {
-        apariencia.fuenteTexto = fuenteTexto;
-    }
-
-    if (radioBorde !== undefined) {
-        apariencia.radioBorde = Number(radioBorde) || 0;
-    }
-
-    // Eliminar posibles propiedades heredadas.
+    // Eliminar propiedades antiguas que ya no se utilizan.
+    delete plantillaActual.usarAparienciaGeneral;
+    delete plantillaActual.interfaz.columnas;
+    delete plantillaActual.interfaz.formaFicha;
     delete plantillaActual.interfaz.tamanoFicha;
     delete plantillaActual.interfaz.separacion;
 }
@@ -226,30 +397,176 @@ function leerConfiguracionInterfaz() {
 // CAMBIOS DE CONFIGURACIÓN
 // =======================================================
 
+function actualizarControlesAparienciaPlantilla() {
+    const heredaFichas =
+        document.getElementById(
+            "usarAparienciaGeneralFichasPlantilla"
+        )?.checked ?? true;
+
+    const heredaVentana =
+        document.getElementById(
+            "usarAparienciaGeneralExploradorPlantilla"
+        )?.checked ?? true;
+
+    const heredaTextos =
+        document.getElementById(
+            "usarTextosGeneralesPlantilla"
+        )?.checked ?? true;
+
+    const controlesFichas = [
+        "colorFondoFichasPlantilla",
+        "colorBordeFichasPlantilla",
+        "colorTextoFichasPlantilla",
+        "formaFichaPlantilla",
+        "columnasPlantilla"
+    ];
+
+    const controlesVentana = [
+        "colorPanelVentanaPlantilla",
+        "colorTextoVentanaPlantilla",
+        "colorAcentoVentanaPlantilla",
+        "fondoImagenVentanaPlantilla",
+        "quitarFondoVentanaPlantilla"
+    ];
+
+    const controlesTextos = [
+        "textoEncabezadoSuperiorPlantilla",
+        "textoTituloPrincipalPlantilla",
+        "textoSubtituloPlantilla",
+
+        "textoBotonIndicePlantilla",
+        "textoTituloIndicePlantilla",
+        "textoTituloEtiquetasPlantilla",
+        "textoEtiquetaIndicePlantilla",
+        "textoIndiceVacioPlantilla",
+        "textoMenusVaciosPlantilla",
+
+        "textoBotonBuscarPlantilla",
+        "textoTituloBuscadorPlantilla",
+        "textoEtiquetaBuscadorPlantilla",
+        "textoPlaceholderBuscadorPlantilla",
+
+        "textoIdentificadorFichaPlantilla",
+        "textoBotonVerFichaPlantilla",
+        "textoFichasVaciasPlantilla",
+
+        "textoOrganismoHistoriaPlantilla",
+        "textoPieHistoriaPlantilla"
+    ];
+
+    const actualizarEstado = (ids, deshabilitado) => {
+        ids.forEach(id => {
+            const elemento = document.getElementById(id);
+
+            if (elemento) {
+                elemento.disabled = deshabilitado;
+            }
+        });
+    };
+
+    actualizarEstado(controlesFichas, heredaFichas);
+    actualizarEstado(controlesVentana, heredaVentana);
+    actualizarEstado(controlesTextos, heredaTextos);
+}
+
 const IDS_CONFIGURACION_PLANTILLA = [
-    "vistaPlantilla",
+    "ordenFichasPlantilla",
     "columnasPlantilla",
     "formaFichaPlantilla",
 
-    "mostrarImagenPlantilla",
-    "mostrarResumenPlantilla",
-    "mostrarEtiquetasPlantilla",
-    "mostrarBuscadorPlantilla",
-    "mostrarIndicePlantilla",
+    // Herencia y apariencia de fichas
+    "usarAparienciaGeneralFichasPlantilla",
+    "colorFondoFichasPlantilla",
+    "colorBordeFichasPlantilla",
+    "colorTextoFichasPlantilla",
 
-    "colorPrincipalPlantilla",
-    "colorSecundarioPlantilla",
-    "colorFondoPlantilla",
-    "colorTextoPlantilla",
+    // Herencia y apariencia de ventana
+    "usarAparienciaGeneralExploradorPlantilla",
+    "colorPanelVentanaPlantilla",
+    "colorTextoVentanaPlantilla",
+    "colorAcentoVentanaPlantilla",
+    "fondoImagenVentanaPlantilla",
+    "quitarFondoVentanaPlantilla",
 
-    "fuenteTituloPlantilla",
-    "fuenteTextoPlantilla",
-    "radioBordePlantilla"
+    // Herencia de textos
+    "usarTextosGeneralesPlantilla",
+
+    // Textos del explorador
+    "textoEncabezadoSuperiorPlantilla",
+    "textoTituloPrincipalPlantilla",
+    "textoSubtituloPlantilla",
+
+    "textoBotonIndicePlantilla",
+    "textoTituloIndicePlantilla",
+    "textoTituloEtiquetasPlantilla",
+    "textoEtiquetaIndicePlantilla",
+    "textoIndiceVacioPlantilla",
+    "textoMenusVaciosPlantilla",
+
+    "textoBotonBuscarPlantilla",
+    "textoTituloBuscadorPlantilla",
+    "textoEtiquetaBuscadorPlantilla",
+    "textoPlaceholderBuscadorPlantilla",
+
+    "textoIdentificadorFichaPlantilla",
+    "textoBotonVerFichaPlantilla",
+    "textoFichasVaciasPlantilla",
+
+    "textoOrganismoHistoriaPlantilla",
+    "textoPieHistoriaPlantilla"
 ];
 
 document.addEventListener("change", function (event) {
+
+    if (event.target.id === "fondoImagenVentanaPlantilla") {
+        const archivo = event.target.files?.[0];
+
+        if (!archivo) return;
+
+        archivoFondoVentanaPendiente = archivo;
+        rutaFondoVentanaSubidoPendiente = null;
+
+        const urlTemporal = URL.createObjectURL(archivo);
+
+        mostrarVistaPreviaFondoVentanaPlantilla(urlTemporal);
+
+        guardarBorradorPlantilla();
+        return;
+    }
+
     if (!IDS_CONFIGURACION_PLANTILLA.includes(event.target.id)) {
         return;
+    }
+
+
+    const idsHerencia = [
+        "usarAparienciaGeneralFichasPlantilla",
+        "usarAparienciaGeneralExploradorPlantilla",
+        "usarTextosGeneralesPlantilla"
+    ];
+
+    if (idsHerencia.includes(event.target.id)) {
+
+        // Si se deja de heredar los textos,
+        // recuperar los textos propios de la plantilla.
+        if (
+            event.target.id === "usarTextosGeneralesPlantilla" &&
+            !event.target.checked
+        ) {
+            const textos = plantillaActual.textos || {};
+
+            Object.entries(textos).forEach(([clave, valor]) => {
+                const elemento = document.getElementById(
+                    `${clave}Plantilla`
+                );
+
+                if (elemento) {
+                    elemento.value = valor ?? "";
+                }
+            });
+        }
+
+        actualizarControlesAparienciaPlantilla();
     }
 
     leerConfiguracionInterfaz();
@@ -402,7 +719,7 @@ if (!window.__autoguardadoPlantillasInicializado) {
 // INICIAR MÓDULO DE PLANTILLAS
 // =======================================================
 
-function iniciarPlantillas() {
+async function iniciarPlantillas() {
     const modulo = document.getElementById("moduloPlantillas");
 
     if (!modulo || modulo.dataset.plantillasInicializado === "true") {
@@ -410,6 +727,7 @@ function iniciarPlantillas() {
     }
 
     modulo.dataset.plantillasInicializado = "true";
+    await cargarTextosGeneralesPlantillas();
 
     modulo.addEventListener("click", function (event) {
         const boton = event.target.closest("#nuevaPlantilla");
@@ -453,12 +771,17 @@ function cerrarModalPlantilla() {
 // =======================================================
 // CARGAR CONFIGURACIÓN EN EL FORMULARIO
 // =======================================================
-
 function cargarConfiguracionEnFormulario() {
     plantillaActual = normalizarPlantilla(plantillaActual);
 
     const interfaz = plantillaActual.interfaz;
     const apariencia = plantillaActual.apariencia;
+    const ventana = plantillaActual.ventana;
+
+    const textos =
+        plantillaActual.usarTextosGenerales && textosGeneralesPlantillas
+            ? textosGeneralesPlantillas
+            : plantillaActual.textos;
 
     const asignarValor = (id, valor) => {
         const elemento = document.getElementById(id);
@@ -476,30 +799,88 @@ function cargarConfiguracionEnFormulario() {
         }
     };
 
-    asignarValor("vistaPlantilla", interfaz.vista);
-    asignarValor("columnasPlantilla", interfaz.columnas);
-    asignarValor("formaFichaPlantilla", interfaz.formaFicha);
-
+    // INTERFAZ
     asignarValor(
         "ordenFichasPlantilla",
         interfaz.ordenFichas || "titulo_asc"
     );
 
-    asignarMarcado("mostrarImagenPlantilla", interfaz.mostrarImagen);
-    asignarMarcado("mostrarResumenPlantilla", interfaz.mostrarResumen);
-    asignarMarcado("mostrarEtiquetasPlantilla", interfaz.mostrarEtiquetas);
-    asignarMarcado("mostrarBuscadorPlantilla", interfaz.mostrarBuscador);
-    asignarMarcado("mostrarIndicePlantilla", interfaz.mostrarIndice);
+    // APARIENCIA DE LAS FICHAS
+    asignarValor("columnasPlantilla", apariencia.columnas);
+    asignarValor("formaFichaPlantilla", apariencia.forma);
 
-    asignarValor("colorPrincipalPlantilla", apariencia.colorPrincipal);
-    asignarValor("colorSecundarioPlantilla", apariencia.colorSecundario);
-    asignarValor("colorFondoPlantilla", apariencia.colorFondo);
-    asignarValor("colorTextoPlantilla", apariencia.colorTexto);
-    asignarValor("fuenteTituloPlantilla", apariencia.fuenteTitulo);
-    asignarValor("fuenteTextoPlantilla", apariencia.fuenteTexto);
-    asignarValor("radioBordePlantilla", apariencia.radioBorde);
+
+    asignarValor(
+        "colorFondoFichasPlantilla",
+        apariencia.colorFondo
+    );
+
+    asignarValor(
+        "colorBordeFichasPlantilla",
+        apariencia.colorBorde
+    );
+
+    asignarValor(
+        "colorTextoFichasPlantilla",
+        apariencia.colorTexto
+    );
+
+    // APARIENCIA DE LA VENTANA
+    asignarValor("colorPanelVentanaPlantilla", ventana.colorPanel);
+    asignarValor("colorTextoVentanaPlantilla", ventana.colorTexto);
+    asignarValor("colorAcentoVentanaPlantilla", ventana.colorAcento);
+
+    mostrarVistaPreviaFondoVentanaPlantilla(ventana.fondoImagen);
+
+    // TEXTOS DEL EXPLORADOR
+    const camposTexto = {
+        encabezadoSuperior: "textoEncabezadoSuperiorPlantilla",
+        tituloPrincipal: "textoTituloPrincipalPlantilla",
+        subtitulo: "textoSubtituloPlantilla",
+
+        botonIndice: "textoBotonIndicePlantilla",
+        tituloIndice: "textoTituloIndicePlantilla",
+        tituloEtiquetas: "textoTituloEtiquetasPlantilla",
+        etiquetaIndice: "textoEtiquetaIndicePlantilla",
+        indiceVacio: "textoIndiceVacioPlantilla",
+        menusVacios: "textoMenusVaciosPlantilla",
+
+
+        botonBuscar: "textoBotonBuscarPlantilla",
+        tituloBuscador: "textoTituloBuscadorPlantilla",
+        etiquetaBuscador: "textoEtiquetaBuscadorPlantilla",
+        placeholderBuscador: "textoPlaceholderBuscadorPlantilla",
+
+        identificadorFicha: "textoIdentificadorFichaPlantilla",
+        botonVerFicha: "textoBotonVerFichaPlantilla",
+        fichasVacias: "textoFichasVaciasPlantilla",
+
+        organismoHistoria: "textoOrganismoHistoriaPlantilla",
+        pieHistoria: "textoPieHistoriaPlantilla"
+    };
+
+    Object.entries(camposTexto).forEach(([propiedad, id]) => {
+        asignarValor(id, textos[propiedad]);
+    });
+
+    // HERENCIAS INDEPENDIENTES
+    asignarMarcado(
+        "usarAparienciaGeneralFichasPlantilla",
+        plantillaActual.usarAparienciaGeneralFichas
+    );
+
+    asignarMarcado(
+        "usarAparienciaGeneralExploradorPlantilla",
+        plantillaActual.usarAparienciaGeneralExplorador
+    );
+
+    asignarMarcado(
+        "usarTextosGeneralesPlantilla",
+        plantillaActual.usarTextosGenerales
+    );
+
+    actualizarControlesAparienciaPlantilla();
 }
-
 
 // =======================================================
 // LIMPIAR FORMULARIO PARA UNA NUEVA PLANTILLA
@@ -509,6 +890,16 @@ function cargarConfiguracionEnFormulario() {
 function limpiarFormularioPlantilla() {
     plantillaEditando = null;
     indiceCampoEditando = null;
+    archivoFondoVentanaPendiente = null;
+    rutaFondoVentanaSubidoPendiente = null;
+
+    const inputFondo = document.getElementById(
+        "fondoImagenVentanaPlantilla"
+    );
+
+    if (inputFondo) {
+        inputFondo.value = "";
+    }
 
     plantillaActual = crearPlantillaDefault();
 
@@ -539,6 +930,34 @@ function limpiarFormularioPlantilla() {
 }
 
 
+// =======================================================
+// VISTA PREVIA DEL FONDO DE LA VENTANA
+// =======================================================
+
+function mostrarVistaPreviaFondoVentanaPlantilla(ruta) {
+    const contenedor = document.getElementById(
+        "vistaPreviaFondoVentanaPlantilla"
+    );
+
+    const imagen = document.getElementById(
+        "imagenFondoVentanaPlantilla"
+    );
+
+    if (!contenedor || !imagen) return;
+
+    if (!ruta) {
+        imagen.removeAttribute("src");
+        contenedor.hidden = true;
+        return;
+    }
+
+    const url = /^(https?:\/\/|blob:)/i.test(ruta)
+        ? ruta
+        : "/" + ruta.replace(/^\/+/, "");
+
+    imagen.src = url;
+    contenedor.hidden = false;
+}
 // =======================================================
 // CAMPOS DINÁMICOS
 // =======================================================
@@ -822,7 +1241,6 @@ function confirmarEliminarCampo() {
 // =======================================================
 // VISTA PREVIA EN EL FORMULARIO
 // =======================================================
-
 function actualizarVistaPreviaPlantilla() {
     const contenedor = document.getElementById("vistaPreviaPlantilla");
 
@@ -833,24 +1251,37 @@ function actualizarVistaPreviaPlantilla() {
     leerConfiguracionInterfaz();
 
     const plantilla = normalizarPlantilla(plantillaActual);
-    const interfaz = plantilla.interfaz;
     const apariencia = plantilla.apariencia;
     const campos = plantilla.estructura.campos;
 
     contenedor.innerHTML = "";
 
+    // HERENCIAS INDEPENDIENTES
+    const seccionesHeredadas = [];
+
+    if (plantilla.usarAparienciaGeneralFichas) {
+        seccionesHeredadas.push("fichas");
+    }
+
+    if (plantilla.usarAparienciaGeneralExplorador) {
+        seccionesHeredadas.push("ventana del explorador");
+    }
+
+    if (plantilla.usarTextosGenerales) {
+        seccionesHeredadas.push("textos");
+    }
+
+    if (seccionesHeredadas.length > 0) {
+        const aviso = document.createElement("div");
+        aviso.className = "aviso-apariencia-general";
+        aviso.textContent =
+            `Esta plantilla hereda de TODOS: ${seccionesHeredadas.join(", ")}.`;
+
+        contenedor.appendChild(aviso);
+    }
+
     const preview = document.createElement("div");
     preview.className = "preview-interfaz";
-
-    preview.style.setProperty(
-        "--preview-color-principal",
-        apariencia.colorPrincipal
-    );
-
-    preview.style.setProperty(
-        "--preview-color-secundario",
-        apariencia.colorSecundario
-    );
 
     preview.style.setProperty(
         "--preview-color-fondo",
@@ -858,122 +1289,102 @@ function actualizarVistaPreviaPlantilla() {
     );
 
     preview.style.setProperty(
+        "--preview-color-borde",
+        apariencia.colorBorde
+    );
+
+    preview.style.setProperty(
         "--preview-color-texto",
         apariencia.colorTexto
     );
 
-    preview.style.setProperty(
-        "--preview-fuente-titulo",
-        apariencia.fuenteTitulo
-    );
-
-    preview.style.setProperty(
-        "--preview-fuente-texto",
-        apariencia.fuenteTexto
-    );
-
-    preview.style.setProperty(
-        "--preview-radio",
-        `${apariencia.radioBorde}px`
-    );
-
-    preview.style.setProperty(
-        "--preview-columnas",
-        String(interfaz.columnas || 1)
-    );
-
     preview.style.backgroundColor = apariencia.colorFondo;
     preview.style.color = apariencia.colorTexto;
-    preview.style.fontFamily = apariencia.fuenteTexto;
 
-    // Encabezado de ejemplo.
+    // ENCABEZADO
     const encabezado = document.createElement("div");
     encabezado.className = "preview-encabezado";
 
     const titulo = document.createElement("h3");
     titulo.textContent = "Ejemplo de menú";
-    titulo.style.color = apariencia.colorPrincipal;
-    titulo.style.fontFamily = apariencia.fuenteTitulo;
+    titulo.style.color = apariencia.colorTexto;
 
     encabezado.appendChild(titulo);
 
-    if (interfaz.mostrarBuscador) {
-        const buscador = document.createElement("div");
-        buscador.className = "preview-buscador";
-        buscador.textContent = "⌕  Buscar fichas...";
-        encabezado.appendChild(buscador);
-    }
+    const buscador = document.createElement("div");
+    buscador.className = "preview-buscador";
+    buscador.textContent = "⌕  Buscar fichas...";
+    encabezado.appendChild(buscador);
 
     preview.appendChild(encabezado);
 
-    if (interfaz.mostrarIndice) {
-        const indice = document.createElement("div");
-        indice.className = "preview-indice";
-        indice.textContent = "ÍNDICE DE FICHAS";
-        preview.appendChild(indice);
-    }
+    // ÍNDICE
+    const indice = document.createElement("div");
+    indice.className = "preview-indice";
+    indice.textContent = "ÍNDICE DE FICHAS";
+    preview.appendChild(indice);
 
-    // Contenedor de tarjetas.
+    // TARJETAS
     const tarjetas = document.createElement("div");
     tarjetas.className = "preview-tarjetas";
+    tarjetas.style.display = "grid";
 
-    tarjetas.style.display =
-        interfaz.vista === "lista" ? "flex" : "grid";
-
-    if (interfaz.vista === "lista") {
-        tarjetas.style.flexDirection = "column";
-    } else {
-        tarjetas.style.gridTemplateColumns =
-            `repeat(${Math.max(1, Number(interfaz.columnas) || 1)}, minmax(0, 1fr))`;
-    }
+    tarjetas.style.gridTemplateColumns =
+        apariencia.columnas === 0
+            ? "repeat(auto-fit, minmax(120px, 1fr))"
+            : `repeat(${apariencia.columnas}, minmax(0, 1fr))`;
 
     const tarjeta = document.createElement("article");
     tarjeta.className = "preview-tarjeta";
 
     tarjeta.style.borderRadius =
-        interfaz.formaFicha === "circular"
-            ? "50%"
-            : interfaz.formaFicha === "redondeada"
-                ? "14px"
+        apariencia.forma === "redondeada"
+            ? "22px"
+            : apariencia.forma === "cuadrada"
+                ? "4px"
                 : "0";
 
-    tarjeta.style.borderColor = apariencia.colorSecundario;
+    tarjeta.style.borderColor = apariencia.colorBorde;
+    tarjeta.style.backgroundColor = apariencia.colorFondo;
+    tarjeta.style.color = apariencia.colorTexto;
 
-    if (interfaz.mostrarImagen) {
-        const imagen = document.createElement("div");
-        imagen.className = "preview-imagen";
-
-        const img = document.createElement("img");
-        img.src = "/imagenes/default.png";
-        img.alt = "Imagen de ejemplo";
-        img.onerror = function () {
-            this.style.display = "none";
-        };
-
-        imagen.appendChild(img);
-        tarjeta.appendChild(imagen);
+    if (apariencia.forma === "cuadrada") {
+        tarjeta.style.aspectRatio = "1 / 1";
     }
 
+    // IMAGEN
+    const imagen = document.createElement("div");
+    imagen.className = "preview-imagen";
+
+    const img = document.createElement("img");
+    img.src = "/imagenes/default.png";
+    img.alt = "Imagen de ejemplo";
+    img.onerror = function () {
+        this.style.display = "none";
+    };
+
+    imagen.appendChild(img);
+    tarjeta.appendChild(imagen);
+
+    // TÍTULO
     const tituloFicha = document.createElement("h4");
     tituloFicha.textContent = "Título de ejemplo";
-    tituloFicha.style.color = apariencia.colorPrincipal;
-    tituloFicha.style.fontFamily = apariencia.fuenteTitulo;
+    tituloFicha.style.color = apariencia.colorTexto;
 
     tarjeta.appendChild(tituloFicha);
 
-    if (interfaz.mostrarResumen) {
-        const resumen = document.createElement("p");
-        resumen.textContent = "Aquí se mostrará el resumen de la ficha.";
-        tarjeta.appendChild(resumen);
-    }
+    // RESUMEN
+    const resumen = document.createElement("p");
+    resumen.textContent = "Aquí se mostrará el resumen de la ficha.";
+    tarjeta.appendChild(resumen);
 
-    if (interfaz.mostrarEtiquetas) {
-        const etiquetas = document.createElement("div");
-        etiquetas.className = "preview-etiquetas";
-        etiquetas.textContent = "Etiqueta de ejemplo";
-        tarjeta.appendChild(etiquetas);
-    }
+    // ETIQUETAS
+    const etiquetas = document.createElement("div");
+    etiquetas.className = "preview-etiquetas";
+    etiquetas.textContent = "Etiqueta de ejemplo";
+    tarjeta.appendChild(etiquetas);
 
+    // CAMPOS DINÁMICOS
     campos
         .filter(campo => campo.mostrarTarjeta ?? true)
         .forEach(campo => {
@@ -981,7 +1392,8 @@ function actualizarVistaPreviaPlantilla() {
             campoPreview.className = "preview-campo";
 
             const etiqueta = document.createElement("label");
-            etiqueta.textContent = campo.etiqueta || campo.nombre || "Campo";
+            etiqueta.textContent =
+                campo.etiqueta || campo.nombre || "Campo";
 
             campoPreview.appendChild(etiqueta);
 
@@ -992,6 +1404,7 @@ function actualizarVistaPreviaPlantilla() {
                 campoPreview.appendChild(control);
             } else {
                 const control = document.createElement("input");
+
                 control.type = [
                     "text", "date", "number", "email", "url"
                 ].includes(campo.tipo)
@@ -1000,7 +1413,6 @@ function actualizarVistaPreviaPlantilla() {
 
                 control.disabled = true;
                 control.placeholder = campo.etiqueta || "";
-
                 campoPreview.appendChild(control);
             }
 
@@ -1010,16 +1422,20 @@ function actualizarVistaPreviaPlantilla() {
     tarjetas.appendChild(tarjeta);
     preview.appendChild(tarjetas);
 
+    // INFORMACIÓN TÉCNICA
     const configuracion = document.createElement("small");
     configuracion.className = "preview-configuracion";
+
     configuracion.textContent =
-        `Vista: ${interfaz.vista} | Columnas: ${interfaz.columnas}`;
+        `Columnas: ${
+            apariencia.columnas === 0
+                ? "Automáticas"
+                : apariencia.columnas
+        } | Orden: ${plantilla.interfaz.ordenFichas}`;
 
     preview.appendChild(configuracion);
     contenedor.appendChild(preview);
 }
-
-
 // =======================================================
 // GUARDAR PLANTILLA
 // =======================================================
@@ -1046,44 +1462,151 @@ async function guardarPlantilla() {
     const claveBorrador = obtenerClaveBorradorPlantilla();
     const estabaEditando = Boolean(plantillaEditando);
 
-    const datos = {
-        nombre,
-        descripcion,
-        activo: activo ? 1 : 0,
-        plantilla_json: JSON.stringify(
-            normalizarPlantilla(plantillaActual)
-        )
-    };
-
     try {
-        const url = plantillaEditando
-            ? `/api/plantillas/${plantillaEditando}`
-            : "/api/plantillas";
-
-        const metodo = plantillaEditando ? "PUT" : "POST";
-
-        const respuesta = await window.fetchProtegido(url, {
-            method: metodo,
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify(datos)
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok) {
-            mostrarMensajePlantilla(
-                resultado.error || "No se pudo guardar la plantilla."
+        // 1. Crear la plantilla si todavía no tiene ID.
+        if (!plantillaEditando) {
+            const respuestaCrear = await window.fetchProtegido(
+                "/api/plantillas",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        nombre,
+                        descripcion,
+                        activo: activo ? 1 : 0,
+                        plantilla_json: JSON.stringify(
+                            normalizarPlantilla(plantillaActual)
+                        )
+                    })
+                }
             );
-            return;
+
+            const resultadoCrear = await respuestaCrear.json();
+
+            if (!respuestaCrear.ok) {
+                throw new Error(
+                    resultadoCrear.error || "No se pudo crear la plantilla."
+                );
+            }
+
+            if (!resultadoCrear.id_plantilla) {
+                throw new Error(
+                    "La plantilla se creó, pero no se recibió su identificador."
+                );
+            }
+
+            // Conservar el ID para que un reintento no cree otra plantilla.
+            plantillaEditando = resultadoCrear.id_plantilla;
+
+            // Trasladar el borrador de "nuevo" al ID definitivo.
+            if (claveBorrador && window.Borradores) {
+                window.Borradores.guardar(
+                    "plantillas",
+                    String(plantillaEditando),
+                    obtenerDatosBorradorPlantilla()
+                );
+            }
         }
 
-        // El borrador solo se elimina después de guardar correctamente.
-        if (claveBorrador && window.Borradores) {
-            window.Borradores.eliminar("plantillas", claveBorrador);
+        const idPlantilla = plantillaEditando;
+
+        // 2. Subir la imagen solamente si todavía no tenemos su ruta.
+        if (
+            archivoFondoVentanaPendiente &&
+            !rutaFondoVentanaSubidoPendiente
+        ) {
+            const formulario = new FormData();
+
+            formulario.append(
+                "imagen",
+                archivoFondoVentanaPendiente
+            );
+
+            const respuestaImagen = await window.fetchProtegido(
+                `/api/plantillas/${idPlantilla}/ventana/fondo`,
+                {
+                    method: "POST",
+                    body: formulario
+                }
+            );
+
+            const resultadoImagen = await respuestaImagen.json();
+
+            if (!respuestaImagen.ok || !resultadoImagen.fondoImagen) {
+                throw new Error(
+                    resultadoImagen.error ||
+                    "No se pudo subir la imagen de fondo."
+                );
+            }
+
+            rutaFondoVentanaSubidoPendiente =
+                resultadoImagen.fondoImagen;
+        }
+
+        // 3. Incorporar la ruta definitiva al JSON.
+        if (rutaFondoVentanaSubidoPendiente) {
+            plantillaActual.ventana.fondoImagen =
+                rutaFondoVentanaSubidoPendiente;
+        }
+
+        // 4. Guardar la configuración completa.
+        const datos = {
+            nombre,
+            descripcion,
+            activo: activo ? 1 : 0,
+            plantilla_json: JSON.stringify(
+                normalizarPlantilla(plantillaActual)
+            )
+        };
+
+        const respuestaFinal = await window.fetchProtegido(
+            `/api/plantillas/${idPlantilla}`,
+            {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(datos)
+            }
+        );
+
+        const resultadoFinal = await respuestaFinal.json();
+
+        if (!respuestaFinal.ok) {
+            throw new Error(
+                resultadoFinal.error ||
+                "No se pudo guardar la configuración de la plantilla."
+            );
+        }
+
+        // 5. Eliminar borradores únicamente cuando todo terminó bien.
+        if (window.Borradores) {
+            if (claveBorrador) {
+                window.Borradores.eliminar(
+                    "plantillas",
+                    claveBorrador
+                );
+            }
+
+            if (idPlantilla) {
+                window.Borradores.eliminar(
+                    "plantillas",
+                    String(idPlantilla)
+                );
+            }
+        }
+
+        archivoFondoVentanaPendiente = null;
+        rutaFondoVentanaSubidoPendiente = null;
+
+        const inputFondo = document.getElementById(
+            "fondoImagenVentanaPlantilla"
+        );
+
+        if (inputFondo) {
+            inputFondo.value = "";
         }
 
         cerrarModalPlantilla();
@@ -1095,14 +1618,20 @@ async function guardarPlantilla() {
         );
 
         await cargarPlantillas();
+
     } catch (error) {
         console.error("Error guardando plantilla:", error);
 
+        // Conservar los cambios para permitir reintentar.
+        guardarBorradorPlantilla();
+
         mostrarMensajePlantilla(
-            "Ocurrió un error al guardar la plantilla. El borrador se conserva."
+            `No se pudo completar el guardado: ${error.message}. ` +
+            "Tus cambios se conservaron; podés volver a intentarlo."
         );
     }
 }
+
 
 
 // =======================================================
@@ -1224,7 +1753,6 @@ async function cargarPlantillas() {
 // VISTA PREVIA DE UNA PLANTILLA GUARDADA
 // Se conserva esta función para el botón "Vista previa".
 // =======================================================
-
 async function vistaPreviaPlantilla(id) {
     try {
         const respuesta = await window.fetchProtegido(
@@ -1252,6 +1780,7 @@ async function vistaPreviaPlantilla(id) {
 
         contenedor.innerHTML = "";
 
+        // TÍTULO Y DESCRIPCIÓN
         const titulo = document.createElement("h3");
         titulo.textContent = plantilla.nombre || "Plantilla";
 
@@ -1260,47 +1789,91 @@ async function vistaPreviaPlantilla(id) {
 
         contenedor.append(titulo, descripcion);
 
+        // HERENCIAS INDEPENDIENTES
+        const seccionesHeredadas = [];
+
+        if (datos.usarAparienciaGeneralFichas) {
+            seccionesHeredadas.push("fichas");
+        }
+
+        if (datos.usarAparienciaGeneralExplorador) {
+            seccionesHeredadas.push("ventana del explorador");
+        }
+
+        if (datos.usarTextosGenerales) {
+            seccionesHeredadas.push("textos");
+        }
+
+        if (seccionesHeredadas.length > 0) {
+            const aviso = document.createElement("div");
+            aviso.className = "aviso-apariencia-general";
+            aviso.textContent =
+                `Esta plantilla hereda de TODOS: ${seccionesHeredadas.join(", ")}.`;
+
+            contenedor.appendChild(aviso);
+        }
+
         const separador = document.createElement("hr");
         contenedor.appendChild(separador);
 
-        const interfaz = datos.interfaz;
+        const apariencia = datos.apariencia;
         const campos = datos.estructura.campos;
 
-        if (interfaz.mostrarImagen) {
-            const imagenContenedor = document.createElement("div");
-            imagenContenedor.className = "preview-imagen";
+        // CONTENEDOR DE LA FICHA
+        const ficha = document.createElement("article");
+        ficha.className = "preview-tarjeta";
 
-            const imagen = document.createElement("img");
-            imagen.src = "/imagenes/default.png";
-            imagen.alt = "Imagen de ejemplo";
-            imagen.width = 150;
-            imagen.onerror = function () {
-                this.style.display = "none";
-            };
+        ficha.style.backgroundColor = apariencia.colorFondo;
+        ficha.style.color = apariencia.colorTexto;
+        ficha.style.borderColor = apariencia.colorBorde;
 
-            imagenContenedor.appendChild(imagen);
-            contenedor.appendChild(imagenContenedor);
+        ficha.style.borderRadius =
+            apariencia.forma === "redondeada"
+                ? "22px"
+                : apariencia.forma === "cuadrada"
+                    ? "4px"
+                    : "0";
+
+        if (apariencia.forma === "cuadrada") {
+            ficha.style.aspectRatio = "1 / 1";
         }
 
+        // IMAGEN
+        const imagenContenedor = document.createElement("div");
+        imagenContenedor.className = "preview-imagen";
+
+        const imagen = document.createElement("img");
+        imagen.src = "/imagenes/default.png";
+        imagen.alt = "Imagen de ejemplo";
+        imagen.width = 150;
+        imagen.onerror = function () {
+            this.style.display = "none";
+        };
+
+        imagenContenedor.appendChild(imagen);
+        ficha.appendChild(imagenContenedor);
+
+        // TÍTULO
         const tituloFicha = document.createElement("h2");
         tituloFicha.textContent = "Título de ejemplo";
-        contenedor.appendChild(tituloFicha);
+        tituloFicha.style.color = apariencia.colorTexto;
+        ficha.appendChild(tituloFicha);
 
-        if (interfaz.mostrarResumen) {
-            const resumen = document.createElement("p");
-            resumen.textContent =
-                "Este es un resumen de ejemplo de la ficha.";
+        // RESUMEN
+        const resumen = document.createElement("p");
+        resumen.textContent =
+            "Este es un resumen de ejemplo de la ficha.";
 
-            contenedor.appendChild(resumen);
-        }
+        ficha.appendChild(resumen);
 
-        if (interfaz.mostrarEtiquetas) {
-            const etiquetas = document.createElement("p");
-            etiquetas.className = "preview-etiquetas";
-            etiquetas.textContent = "Etiqueta de ejemplo";
-            contenedor.appendChild(etiquetas);
-        }
+        // ETIQUETAS
+        const etiquetas = document.createElement("p");
+        etiquetas.className = "preview-etiquetas";
+        etiquetas.textContent = "Etiqueta de ejemplo";
 
+        ficha.appendChild(etiquetas);
+
+        // CAMPOS DINÁMICOS
         campos
             .filter(campo => campo.mostrarHistoria ?? true)
             .forEach(campo => {
@@ -1308,23 +1881,33 @@ async function vistaPreviaPlantilla(id) {
                 bloque.className = "campo-preview";
 
                 const etiqueta = document.createElement("label");
-                etiqueta.textContent = campo.etiqueta || campo.nombre || "Campo";
+                etiqueta.textContent =
+                    campo.etiqueta || campo.nombre || "Campo";
 
                 bloque.appendChild(etiqueta);
 
                 const valor = document.createElement("p");
                 valor.textContent = "Contenido de ejemplo";
-                bloque.appendChild(valor);
 
-                contenedor.appendChild(bloque);
+                bloque.appendChild(valor);
+                ficha.appendChild(bloque);
             });
 
+        contenedor.appendChild(ficha);
+
+        // INFORMACIÓN TÉCNICA
         const informacionTecnica = document.createElement("small");
+
         informacionTecnica.textContent =
-            `Vista: ${interfaz.vista} | Columnas: ${interfaz.columnas}`;
+            `Columnas: ${
+                apariencia.columnas === 0
+                    ? "Automáticas"
+                    : apariencia.columnas
+            } | Orden: ${datos.interfaz.ordenFichas}`;
 
         contenedor.appendChild(informacionTecnica);
 
+        // ABRIR MODAL
         const modal = document.getElementById("modalVistaPlantilla");
 
         if (modal) {
@@ -1355,6 +1938,9 @@ function cerrarPreviewPlantilla() {
 
 async function editarPlantilla(id) {
     try {
+
+        archivoFondoVentanaPendiente = null;
+        rutaFondoVentanaSubidoPendiente = null;
         const respuesta = await window.fetchProtegido(
             `/api/plantillas/${id}`
         );
@@ -1520,6 +2106,24 @@ document.addEventListener("click", function (event) {
         case "btnGuardarCampo":
             guardarCampo();
             break;
+
+                case "quitarFondoVentanaPlantilla":
+                    archivoFondoVentanaPendiente = null;
+                    rutaFondoVentanaSubidoPendiente = null;
+
+                    plantillaActual.ventana.fondoImagen = null;
+
+                    const inputFondo = document.getElementById(
+                        "fondoImagenVentanaPlantilla"
+                    );
+
+                    if (inputFondo) {
+                        inputFondo.value = "";
+                    }
+
+                    mostrarVistaPreviaFondoVentanaPlantilla(null);
+                    guardarBorradorPlantilla();
+                    break;
     }
 });
 

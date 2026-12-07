@@ -33,8 +33,10 @@
 //
 
 const db = require("../database");
+const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID, createHash } = require("node:crypto");
 const { estaPreparado } = require("../servicios/sincronizacion/esquema");
-const { randomUUID } = require("node:crypto");
 const { esModoLocal } = require("../config/modoServidor");
 const { registrarEvento } = require("../servicios/sincronizacion/outbox");
 const { obtenerIdDispositivo } = require("../servicios/sincronizacion/dispositivo");
@@ -50,7 +52,99 @@ async function outboxPlantillaDisponible() {
 }
 
 
+const RAIZ_PROYECTO = path.resolve(__dirname, "../..");
 
+const EXTENSIONES_IMAGEN_PLANTILLA = new Map([
+    [".jpg", "image/jpeg"],
+    [".jpeg", "image/jpeg"],
+    [".png", "image/png"],
+    [".webp", "image/webp"],
+    [".gif", "image/gif"]
+]);
+
+async function prepararImagenPlantilla(plantillaJson, syncId, version) {
+    if (typeof plantillaJson !== "string" || !plantillaJson.length) {
+        return null;
+    }
+
+    let plantilla;
+
+    try {
+        plantilla = JSON.parse(plantillaJson);
+    } catch {
+        throw new Error("El JSON de la plantilla no es válido.");
+    }
+
+    const rutaImagen = plantilla?.ventana?.fondoImagen;
+
+    if (
+        typeof rutaImagen !== "string" ||
+        !rutaImagen.replace(/\\/g, "/").startsWith("imagenes/configuracion/")
+    ) {
+        return null;
+    }
+
+    const rutaNormalizada = rutaImagen.replace(/\\/g, "/");
+
+    if (!/^imagenes\/configuracion\/[a-zA-Z0-9._-]+$/.test(rutaNormalizada)) {
+        throw new Error("La ruta del fondo de la plantilla no es válida.");
+    }
+
+    const directorioImagenes = path.resolve(
+        RAIZ_PROYECTO,
+        "imagenes/configuracion"
+    );
+
+    const rutaOriginal = path.resolve(
+        RAIZ_PROYECTO,
+        rutaNormalizada
+    );
+
+    const rutaReal = await fs.promises.realpath(rutaOriginal);
+    const directorioReal = await fs.promises.realpath(directorioImagenes);
+
+    if (
+        rutaReal === directorioReal ||
+        !rutaReal.startsWith(directorioReal + path.sep)
+    ) {
+        throw new Error("La ruta del fondo de la plantilla no es válida.");
+    }
+
+    const extension = path.extname(rutaReal).toLowerCase();
+    const mimeType = EXTENSIONES_IMAGEN_PLANTILLA.get(extension);
+
+    if (!mimeType) {
+        throw new Error("El formato del fondo de la plantilla no es válido.");
+    }
+
+    const contenido = await fs.promises.readFile(rutaReal);
+
+    const checksum = createHash("sha256")
+        .update(contenido)
+        .digest("hex");
+
+    const directorioStaging = path.join(
+        RAIZ_PROYECTO,
+        "database",
+        ".sync-pending",
+        syncId
+    );
+
+    await fs.promises.mkdir(directorioStaging, {
+        recursive: true
+    });
+
+    const nombreStaging = `v${version}${extension}`;
+    const rutaStaging = path.join(directorioStaging, nombreStaging);
+
+    await fs.promises.writeFile(rutaStaging, contenido);
+
+    return {
+        storage_key: `configuracion/${syncId}/v${version}${extension}`,
+        checksum_sha256: checksum,
+        mime_type: mimeType
+    };
+}
 
 
 
@@ -153,19 +247,34 @@ const crear = async (datos) => {
     const dispositivoId = await obtenerIdDispositivo();
     const syncId = randomUUID();
     return db.withTransaction(async (consultar) => {
+        const manifiesto = await prepararImagenPlantilla(
+            datos.plantilla_json,
+            syncId,
+            1
+        );
+
         const insercion = await consultar(`
             INSERT INTO plantilla (
                 nombre, descripcion, plantilla_json, activo, sync_id, sync_version, sync_deleted_at
             ) VALUES (?, ?, ?, ?, ?, 1, NULL)
         `, [...valores, syncId]);
+
         await registrarEvento(consultar, {
-            dispositivoId, entidad: "plantilla", operacion: "INSERT",
-            syncId, versionBase: 0, versionResultado: 1,
+            dispositivoId,
+            entidad: "plantilla",
+            operacion: "INSERT",
+            syncId,
+            versionBase: 0,
+            versionResultado: 1,
             payload: {
-                nombre: datos.nombre, descripcion: datos.descripcion ?? null,
-                plantilla_json: datos.plantilla_json, activo: datos.activo ?? 1
+                nombre: datos.nombre,
+                descripcion: datos.descripcion ?? null,
+                plantilla_json: datos.plantilla_json,
+                activo: datos.activo ?? 1,
+                ...(manifiesto || {})
             }
         });
+
         return insercion.lastID;
     });
 };
@@ -209,6 +318,13 @@ const actualizar = async (id, datos) => {
 
         const versionBase = Number(anterior.sync_version || 1);
         const versionResultado = versionBase + 1;
+
+
+        const manifiesto = await prepararImagenPlantilla(
+            datos.plantilla_json,
+            anterior.sync_id,
+            versionResultado
+        );
         await consultar(`
             UPDATE plantilla SET nombre = ?, descripcion = ?, plantilla_json = ?,
                 activo = ?, actualizado = CURRENT_TIMESTAMP, sync_version = ?
@@ -218,8 +334,11 @@ const actualizar = async (id, datos) => {
             dispositivoId, entidad: "plantilla", operacion: "UPDATE",
             syncId: anterior.sync_id, versionBase, versionResultado,
             payload: {
-                nombre: datos.nombre, descripcion: datos.descripcion ?? null,
-                plantilla_json: datos.plantilla_json, activo: datos.activo ?? anterior.activo
+                nombre: datos.nombre,
+                descripcion: datos.descripcion ?? null,
+                plantilla_json: datos.plantilla_json,
+                activo: datos.activo ?? anterior.activo,
+                ...(manifiesto || {})
             }
         });
     });

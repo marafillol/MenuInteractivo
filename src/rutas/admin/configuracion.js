@@ -34,6 +34,50 @@ router.put(
     controlador.guardarEstiloAdmin
 );
 
+// Apariencia de las tarjetas del menú general.
+router.get(
+    "/apariencia-general",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.obtenerAparienciaGeneralPublica
+);
+
+router.put(
+    "/apariencia-general",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.guardarAparienciaGeneral
+);
+
+router.delete(
+    "/apariencia-general",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.restaurarAparienciaGeneral
+);
+
+// Textos generales del explorador.
+router.get(
+    "/textos-generales",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.obtenerTextosGeneralesPublicos
+);
+
+router.put(
+    "/textos-generales",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.guardarTextosGenerales
+);
+
+router.delete(
+    "/textos-generales",
+    autenticarSupabase,
+    verificarRol("admin"),
+    controlador.restaurarTextosGenerales
+);
+
 router.get(
     "/copia-seguridad",
     autenticarSupabase,

@@ -101,6 +101,38 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 await fs.promises.mkdir(staging, { recursive: true });
                 await fs.promises.writeFile(path.join(staging, "v1.png"), bytesSalida);
 
+                const bytesConfiguracionSalida = Buffer.from(
+                    "imagen de fondo de configuracion saliente"
+                );
+                const checksumConfiguracionSalida = crypto
+                    .createHash("sha256")
+                    .update(bytesConfiguracionSalida)
+                    .digest("hex");
+
+                const syncConfiguracionSalida = uuid(25);
+                const claveConfiguracionSalida =
+                    "configuracion/" + syncConfiguracionSalida + "/v1.webp";
+
+                const stagingConfiguracion = path.join(
+                    process.env.SYNC_DATA_ROOT,
+                    "database",
+                    ".sync-pending",
+                    syncConfiguracionSalida
+                );
+
+                await fs.promises.mkdir(stagingConfiguracion, { recursive: true });
+                await fs.promises.writeFile(
+                    path.join(stagingConfiguracion, "v1.webp"),
+                    bytesConfiguracionSalida
+                );
+
+                const valorConfiguracionSalida = JSON.stringify({
+                    colorPanel: "#041018",
+                    colorTexto: "#EEE9DC",
+                    colorAcento: "#DBB060",
+                    fondoImagen: "imagenes/configuracion/fondo-salida.webp"
+                });
+
                 await db.withTransaction(async consultar => {
                     await registrarEvento(consultar, {
                         dispositivoId: deviceId, entidad: "plantilla", operacion: "INSERT",
@@ -117,6 +149,21 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                             tamano_bytes: bytesSalida.length, storage_key: claveSalida
                         }
                     });
+                    await registrarEvento(consultar, {
+                        dispositivoId: deviceId,
+                        entidad: "configuracion",
+                        operacion: "INSERT",
+                        syncId: syncConfiguracionSalida,
+                        versionBase: 0,
+                        versionResultado: 1,
+                        payload: {
+                            clave: "apariencia_explorador_personalizada",
+                            valor: valorConfiguracionSalida,
+                            storage_key: claveConfiguracionSalida,
+                            checksum_sha256: checksumConfiguracionSalida,
+                            mime_type: "image/webp"
+                        }
+                    });
                 });
 
                 const carpetaMedia = path.join(process.env.SYNC_DATA_ROOT, "imagenes", "multimedia", "imagen");
@@ -128,6 +175,26 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 const checksumEntrada = crypto.createHash("sha256").update(bytesEntrada).digest("hex");
                 const syncMediaEntrada = uuid(30);
                 const claveEntrada = "multimedia/imagen/" + syncMediaEntrada + "/v1.png";
+
+                const bytesConfiguracionEntrada = Buffer.from(
+                    "imagen de fondo de configuracion entrante"
+                );
+                const checksumConfiguracionEntrada = crypto
+                    .createHash("sha256")
+                    .update(bytesConfiguracionEntrada)
+                    .digest("hex");
+
+                const syncConfiguracionEntrada = uuid(40);
+                const claveConfiguracionEntrada =
+                    "configuracion/" + syncConfiguracionEntrada + "/v1.webp";
+
+                const valorConfiguracionEntrada = JSON.stringify({
+                    colorPanel: "#123456",
+                    colorTexto: "#ffffff",
+                    colorAcento: "#DBB060",
+                    fondoImagen: "https://storage.invalid/" + claveConfiguracionEntrada
+                });
+
                 const llamadas = [];
                 let solicitud;
 
@@ -152,11 +219,26 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                         };
                     }
                     if (url.startsWith("https://servidor-prueba.invalid/api/sync/v1/media/download")) {
-                        llamadas.push({ tipo: "download", url });
-                        return { ok: true, status: 200, async arrayBuffer() {
-                            return bytesEntrada.buffer.slice(bytesEntrada.byteOffset, bytesEntrada.byteOffset + bytesEntrada.byteLength);
-                        }};
+                        const clave = new URL(url).searchParams.get("key");
+
+                        llamadas.push({ tipo: "download", url, clave });
+
+                        const contenido = clave === claveConfiguracionEntrada
+                            ? bytesConfiguracionEntrada
+                            : bytesEntrada;
+
+                        return {
+                            ok: true,
+                            status: 200,
+                            async arrayBuffer() {
+                                return contenido.buffer.slice(
+                                    contenido.byteOffset,
+                                    contenido.byteOffset + contenido.byteLength
+                                );
+                            }
+                        };
                     }
+
                     solicitud = { url, opciones, cuerpo: JSON.parse(opciones.body) };
                     return {
                         ok: true,
@@ -191,17 +273,34 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                                             tamano_bytes: bytesEntrada.length, storage_key: claveEntrada,
                                             ruta_archivo: "https://storage.invalid/original.png"
                                         }
+                                    },
+                                    {
+                                        id_evento: 9,
+                                        evento_id: uuid(705),
+                                        origen_device_id: uuid(999),
+                                        entidad: "configuracion",
+                                        operacion: "INSERT",
+                                        sync_id: syncConfiguracionEntrada,
+                                        version_base: 0,
+                                        version_resultado: 1,
+                                        payload_json: {
+                                            clave: "apariencia_explorador_personalizada",
+                                            valor: valorConfiguracionEntrada,
+                                            storage_key: claveConfiguracionEntrada,
+                                            checksum_sha256: checksumConfiguracionEntrada,
+                                            mime_type: "image/webp"
+                                        }
                                     }
                                 ],
-                                next_cursor: 8
+                                next_cursor: 9
                             };
                         }
                     };
                 };
 
                 const resultado = await cliente.sincronizarUnaVez();
-                if (resultado.enviados !== 3 || resultado.recibidos !== 2 || resultado.conflictos !== 1 ||
-                    resultado.multimediaHuerfanaEliminada !== 1 || resultado.cursor !== 8) {
+                if (resultado.enviados !== 4 || resultado.recibidos !== 3 || resultado.conflictos !== 1 ||
+                    resultado.multimediaHuerfanaEliminada !== 1 || resultado.cursor !== 9) {
                     throw new Error("Resumen del intercambio incorrecto: " + JSON.stringify(resultado));
                 }
                 const subida = llamadas.find(
@@ -210,12 +309,22 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 const subidaFicha = llamadas.find(
                     item => item.tipo === "upload" && item.clave === claveImagenFicha
                 );
-
+                const subidaConfiguracion = llamadas.find(
+                    item => item.tipo === "upload" &&
+                        item.clave === claveConfiguracionSalida
+                );
                 if (
                     !subidaFicha ||
                     !subidaFicha.contenido.equals(bytesImagenFicha)
                 ) {
                     throw new Error("La imagen de la ficha no se transfirió correctamente a Storage");
+                }
+                if (
+                    !subidaConfiguracion ||
+                    subidaConfiguracion.checksum !== checksumConfiguracionSalida ||
+                    !subidaConfiguracion.contenido.equals(bytesConfiguracionSalida)
+                ) {
+                    throw new Error("No se transfirió correctamente el fondo de configuración saliente");
                 }
 
                 const eventoFichaEnviado = solicitud.cuerpo.events.find(
@@ -250,14 +359,38 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                     throw new Error("No se transfirió el archivo local a Storage");
                 }
                 if (!descarga) throw new Error("No se descargó el archivo remoto");
+
+                const descargaConfiguracion = llamadas.find(
+                    item => item.tipo === "download" &&
+                        item.clave === claveConfiguracionEntrada
+                );
+
+                if (!descargaConfiguracion) {
+                    throw new Error("No se descargó el fondo de configuración entrante");
+                }
                 const salida = await all("SELECT aplicado FROM sync_eventos WHERE entidad = 'multimedia' AND sync_id = ?", [syncMediaSalida]);
+                const salidaConfiguracion = await all(
+                    "SELECT aplicado FROM sync_eventos WHERE entidad = 'configuracion' AND sync_id = ?",
+                    [syncConfiguracionSalida]
+                );
                 const entrada = await all("SELECT * FROM multimedia WHERE sync_id = ?", [syncMediaEntrada]);
                 const plantilla = await all("SELECT nombre FROM plantilla WHERE sync_id = ?", [uuid(702)]);
-                const cursor = await all("SELECT valor FROM configuracion WHERE clave = 'sync.cursor.supabase'");
+                const configuracionRecibida = (await all(
+                    "SELECT valor, sync_id, sync_version FROM configuracion WHERE clave = ?",
+                    ["apariencia_explorador_personalizada"]
+                ))[0];
+                const cursor = await all(
+                    "SELECT valor FROM configuracion WHERE clave = 'sync.cursor.supabase'"
+                );
                 const conflictos = await all("SELECT entidad, sync_id, resuelto, version_remota_json FROM sync_conflictos");
-                if (salida[0].aplicado !== 1 || entrada[0].checksum_sha256 !== checksumEntrada ||
-                    plantilla[0].nombre !== "Plantilla recibida" || cursor[0].valor !== "8" ||
-                    conflictos.length !== 1 || conflictos[0].entidad !== "multimedia" ||
+                if (salida[0].aplicado !== 1 ||
+                    !salidaConfiguracion[0] ||
+                    salidaConfiguracion[0].aplicado !== 1 ||
+                    entrada[0].checksum_sha256 !== checksumEntrada ||
+                    plantilla[0].nombre !== "Plantilla recibida" ||
+                    cursor[0].valor !== "9" ||
+                    conflictos.length !== 1 ||
+                    conflictos[0].entidad !== "multimedia" ||
                     conflictos[0].resuelto !== 0 ||
                     !conflictos[0].version_remota_json.includes("Conflicto de versión de prueba")) {
                     throw new Error("El cliente no persistió el intercambio completo");
@@ -270,10 +403,53 @@ test("el cliente envía eventos, transfiere multimedia, recibe archivos y persis
                 if (!fs.readFileSync(rutaEntrada).equals(bytesEntrada)) {
                     throw new Error("El archivo recibido no coincide con su checksum");
                 }
+                if (
+                    !configuracionRecibida ||
+                    configuracionRecibida.sync_id !== syncConfiguracionEntrada ||
+                    configuracionRecibida.sync_version !== 1
+                ) {
+                    throw new Error("No se guardó la configuración entrante");
+                }
+
+                const objetoConfiguracionRecibida = JSON.parse(
+                    configuracionRecibida.valor
+                );
+
+                const rutaImagenConfiguracion = objetoConfiguracionRecibida.fondoImagen;
+
+                if (
+                    typeof rutaImagenConfiguracion !== "string" ||
+                    !rutaImagenConfiguracion.startsWith("imagenes/configuracion/")
+                ) {
+                    throw new Error("La configuración recibida no contiene una ruta local de imagen");
+                }
+
+                const archivoConfiguracionRecibida = path.resolve(
+                    process.env.SYNC_DATA_ROOT,
+                    rutaImagenConfiguracion
+                );
+
+                const bytesConfiguracionGuardados = await fs.promises.readFile(
+                    archivoConfiguracionRecibida
+                );
+
+                if (
+                    !bytesConfiguracionGuardados.equals(bytesConfiguracionEntrada) ||
+                    crypto.createHash("sha256")
+                        .update(bytesConfiguracionGuardados)
+                        .digest("hex") !== checksumConfiguracionEntrada
+                ) {
+                    throw new Error("La imagen de configuración recibida no coincide con su checksum");
+                }
+
+                if (fs.existsSync(path.join(stagingConfiguracion, "v1.webp"))) {
+                    throw new Error("No se limpió el staging de configuración confirmado");
+                }
                 if (fs.existsSync(archivoHuerfano)) {
                     throw new Error("No se eliminó el archivo multimedia generado sin referencia");
                 }
                 await fs.promises.unlink(rutaEntrada);
+                await fs.promises.unlink(archivoConfiguracionRecibida);
 
                 process.stdout.write(JSON.stringify({ enviados: resultado.enviados, recibidos: resultado.recibidos }) + "\\\\n");
                 await new Promise((resolve, reject) => db.close(error => error ? reject(error) : resolve()));

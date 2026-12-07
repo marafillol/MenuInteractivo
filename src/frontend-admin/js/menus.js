@@ -306,8 +306,7 @@ async function crearMenu(datos){
 
 
 
-
-async function guardarNuevoMenu(){
+async function guardarNuevoMenu() {
 
     const id_menu = document.getElementById("id_menu").value;
 
@@ -324,59 +323,24 @@ async function guardarNuevoMenu(){
     // VALIDACIONES
     // ==========================
 
-    if(nombre === ""){
-
+    if (nombre === "") {
         mostrarMensaje(
             "Campos obligatorios",
             "Debe ingresar un nombre para el menú."
         );
 
         document.getElementById("nuevoNombre").focus();
-
         return;
-
     }
 
-    if(id_plantilla === ""){
-
+    if (id_plantilla === "") {
         mostrarMensaje(
             "Campos obligatorios",
             "Debe seleccionar una plantilla."
         );
 
         document.getElementById("plantillaMenu").focus();
-
         return;
-    }
-
-    const formulario = new FormData();
-
-    formulario.append("nombre", nombre);
-
-    formulario.append("descripcion", descripcion);
-
-    formulario.append("id_plantilla", id_plantilla);
-
-    formulario.append(
-        "visible",
-        document.getElementById("nuevoVisible").checked ? 1 : 0
-    );
-
-    const imagen =
-        document.getElementById("nuevaImagen").files[0];
-
-    console.log(
-        "Imagen seleccionada:",
-        imagen ? imagen.name : "ninguna"
-    );
-
-    if(imagen){
-
-        formulario.append(
-            "imagen",
-            imagen
-        );
-
     }
 
     if (guardandoMenu) {
@@ -387,6 +351,28 @@ async function guardarNuevoMenu(){
 
     try {
 
+        const formulario = new FormData();
+
+        formulario.append("nombre", nombre);
+        formulario.append("descripcion", descripcion);
+        formulario.append("id_plantilla", id_plantilla);
+
+        formulario.append(
+            "visible",
+            document.getElementById("nuevoVisible").checked ? 1 : 0
+        );
+
+        const imagen = document.getElementById("nuevaImagen").files[0];
+
+        console.log(
+            "Imagen seleccionada:",
+            imagen ? imagen.name : "ninguna"
+        );
+
+        if (imagen) {
+            formulario.append("imagen", imagen);
+        }
+
         const url = id_menu
             ? `/api/menus/${id_menu}`
             : "/api/menus";
@@ -395,25 +381,20 @@ async function guardarNuevoMenu(){
             ? "PUT"
             : "POST";
 
-        const respuesta = await window.fetchProtegido(url,{
-
+        const respuesta = await window.fetchProtegido(url, {
             method: metodo,
-
             body: formulario
-
         });
 
         const resultado = await respuesta.json();
 
-        if(!respuesta.ok){
-
+        if (!respuesta.ok) {
             mostrarMensaje(
                 "No se pudo guardar",
                 resultado.error || "Ocurrió un error al guardar el menú."
             );
 
             return;
-
         }
 
         console.log("Menú guardado:", resultado);
@@ -428,13 +409,13 @@ async function guardarNuevoMenu(){
 
         cargarMenus();
 
-    } catch(error){
+    } catch (error) {
 
         console.error("Error guardando menú:", error);
 
         mostrarMensaje(
             "Error",
-            "Ocurrió un error al guardar el menú."
+            error.message || "Ocurrió un error al guardar el menú."
         );
 
     } finally {
@@ -442,7 +423,6 @@ async function guardarNuevoMenu(){
         guardandoMenu = false;
 
     }
-
 }
 
 // ==========================================================
@@ -694,9 +674,7 @@ async function editarMenu(id_menu){
         document.getElementById("bloqueImagenActual").style.display = "block";
 
         document.getElementById("ventanaEmergente").style.display = "flex";
-
         recuperarBorradorMenu(String(id_menu));
-
         const preview = document.getElementById("previewImagen");
 
 

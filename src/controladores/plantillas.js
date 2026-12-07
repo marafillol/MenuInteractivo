@@ -2,6 +2,9 @@
 const cachePublico = require("../middleware/cachePublico");
 const { interpretarJson } =
     require("../utilidades/interpretarJson");
+
+const { subirArchivo } =
+    require("../config/almacenamientoSupabase");
 // ======================================
 // LISTAR PLANTILLAS
 // ======================================
@@ -28,6 +31,45 @@ const listarPlantillas = async(req,res)=>{
 
 };
 
+// ======================================
+// SUBIR FONDO DE VENTANA DE PLANTILLA
+// ======================================
+
+const subirFondoVentana = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                error: "No se recibió ninguna imagen."
+            });
+        }
+
+        const plantilla = await Plantilla.obtenerPorId(
+            req.params.id
+        );
+
+        if (!plantilla) {
+            return res.status(404).json({
+                error: "Plantilla no encontrada."
+            });
+        }
+
+        const ruta = await subirArchivo(
+            req.file,
+            "configuracion"
+        );
+
+        return res.json({
+            fondoImagen: ruta
+        });
+
+    } catch (error) {
+        console.error("ERROR SUBIR FONDO DE PLANTILLA:", error);
+
+        return res.status(500).json({
+            error: error.message
+        });
+    }
+};
 
 // ======================================
 // OBTENER PLANTILLA POR ID
@@ -228,6 +270,7 @@ module.exports = {
     obtenerPlantillaPorMenu,
     crearPlantilla,
     actualizarPlantilla,
-    eliminarPlantilla
+    eliminarPlantilla,
+    subirFondoVentana
 
 };

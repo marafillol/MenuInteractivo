@@ -617,6 +617,34 @@ function actualizarVisibilidadSeccionesHistoria() {
         seccion.hidden = !tieneContenido;
     });
 }
+
+// =======================================================
+// TEXTOS CONFIGURABLES DE LA HISTORIA
+// =======================================================
+
+function actualizarTextosEncabezadoHistoria() {
+    if (typeof obtenerTextosActivosExplorador !== "function") {
+        return;
+    }
+
+    const textos = obtenerTextosActivosExplorador();
+
+    const organismo = document.getElementById("textoOrganismoHistoria");
+    const pie = document.getElementById("textoPieHistoria");
+
+    if (organismo) {
+        organismo.textContent =
+            textos.organismoHistoria ??
+            "Museo Malvinas · Archivo Historico";
+    }
+
+    if (pie) {
+        pie.textContent =
+            textos.pieHistoria ??
+            "Archivo Historico Digital";
+    }
+}
+
 // =======================================================
 // PINTAR HISTORIA
 // =======================================================
@@ -626,6 +654,8 @@ function pintarHistoria(ficha) {
     const inicioPintado = performance.now();
 
     limpiarHistoria();
+
+    actualizarTextosEncabezadoHistoria();
 
     pintarTitulo(ficha);
     pintarImagen(ficha);
@@ -679,14 +709,6 @@ function limpiarHistoria() {
         CONFIG_HISTORIA.relacionadas
     );
 
-    const numero =
-        document.getElementById(
-            "numeroHistoria"
-        );
-
-    if (numero) {
-        numero.textContent = "";
-    }
 
     const imagen =
         document.getElementById(
@@ -736,40 +758,8 @@ function pintarTitulo(ficha) {
         "FICHA SIN TÍTULO";
 
 
-    const numero =
-        document.getElementById(
-            "numeroHistoria"
-        );
-
-
-    if (numero) {
-
-        numero.textContent =
-            obtenerNumeroExpediente(
-                ficha
-            );
-
-    }
 
 }
-
-
-function obtenerNumeroExpediente(ficha) {
-
-    if (
-        ficha.id_ficha !== undefined &&
-        ficha.id_ficha !== null
-    ) {
-
-        return `EXP. Nº ${ficha.id_ficha}`;
-
-    }
-
-
-    return "EXP. Nº ----";
-
-}
-
 
 // =======================================================
 // IMAGEN PRINCIPAL
@@ -1929,6 +1919,36 @@ function abrirCarruselMultimedia(indice) {
 
 
     if (!carrusel) return;
+    const contenedorFichas =
+        document.getElementById("contenedorFichas");
+
+    const estilosContenedor =
+        contenedorFichas
+            ? getComputedStyle(contenedorFichas)
+            : null;
+
+    const colorFondoTarjetas =
+        estilosContenedor
+            ? (
+                estilosContenedor.getPropertyValue(
+                    "--plantilla-color-fondo"
+                ).trim() ||
+                estilosContenedor.getPropertyValue(
+                    "--apariencia-general-color-fondo"
+                ).trim()
+            )
+            : "";
+
+    if (colorFondoTarjetas) {
+        carrusel.style.setProperty(
+            "--plantilla-color-fondo",
+            colorFondoTarjetas
+        );
+    } else {
+        carrusel.style.removeProperty(
+            "--plantilla-color-fondo"
+        );
+    }
 
 
     carrusel.classList.add(

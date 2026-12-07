@@ -1,10 +1,7 @@
 
 <section id="moduloPlantillas" class="ventana ventana-plantillas">
 
-    <!-- =========================================================
-         ENCABEZADO
-    ========================================================== -->
-
+    <!-- ENCABEZADO -->
     <div class="cabecera-plantillas">
 
         <h2 class="titulo-plantillas">
@@ -20,24 +17,12 @@
 
     </div>
 
-
-    <!-- =========================================================
-         LISTADO DE PLANTILLAS
-    ========================================================== -->
-
-    <div
-            id="gridPlantillas"
-            class="grid-plantillas">
-    </div>
+    <!-- LISTADO -->
+    <div id="gridPlantillas" class="grid-plantillas"></div>
 
 
-    <!-- =========================================================
-         MODAL NUEVA / EDITAR PLANTILLA
-    ========================================================== -->
-
-    <div
-            id="modalPlantilla"
-            class="modal-plantilla">
+    <!-- MODAL NUEVA / EDITAR PLANTILLA -->
+    <div id="modalPlantilla" class="modal-plantilla">
 
         <div class="contenido-modal-plantilla">
 
@@ -49,241 +34,389 @@
                 ✖
             </button>
 
-
-            <h2 id="tituloModalPlantilla">
-                Nueva plantilla
-            </h2>
+            <h2 id="tituloModalPlantilla">Nueva plantilla</h2>
 
 
-            <!-- =================================================
-                 DATOS GENERALES
-            ================================================== -->
+            <!-- 01. DATOS GENERALES -->
+            <section class="bloque-configuracion">
 
-            <fieldset class="grupo-plantilla">
+                <span class="referencia-configuracion">01 · GENERAL</span>
+                <h3>Datos generales</h3>
 
-                <legend>
-                    Datos generales
-                </legend>
+                <label for="nombrePlantilla">Nombre</label>
+                <input type="text" id="nombrePlantilla" autocomplete="off">
 
-                <label for="nombrePlantilla">
-                    Nombre
+                <label for="descripcionPlantilla">Descripción</label>
+                <textarea id="descripcionPlantilla" rows="3"></textarea>
+
+                <label class="control-interruptor">
+                    <input type="checkbox" id="activoPlantilla" checked>
+                    <span>Plantilla activa</span>
                 </label>
 
-                <input
-                        type="text"
-                        id="nombrePlantilla"
-                        autocomplete="off">
+            </section>
 
 
-                <label for="descripcionPlantilla">
-                    Descripción
-                </label>
+            <!-- 02. APARIENCIA DE LAS FICHAS -->
+            <section class="bloque-configuracion bloque-apariencia-general">
 
-                <textarea
-                        id="descripcionPlantilla"
-                        rows="3"></textarea>
+                <span class="referencia-configuracion">02 · FICHAS</span>
+                <h3>Apariencia de las fichas</h3>
 
-
-                <label class="checkbox-plantilla">
-
+                <label class="control-interruptor">
                     <input
                             type="checkbox"
-                            id="activoPlantilla"
-                            checked>
-
-                    <span>
-                        Activa
-                    </span>
-
+                            id="usarAparienciaGeneralFichasPlantilla"
+                            checked
+                    >
+                    <span>Usar apariencia general de TODOS</span>
                 </label>
 
-            </fieldset>
+                <div class="campo-apariencia-general">
+                    <label for="colorFondoFichasPlantilla">
+                        Fondo de las fichas
+                    </label>
+                    <input
+                            type="color"
+                            id="colorFondoFichasPlantilla"
+                            value="#041018"
+                    >
+                </div>
 
+                <div class="campo-apariencia-general">
+                    <label for="colorBordeFichasPlantilla">
+                        Borde de las fichas
+                    </label>
+                    <input
+                            type="color"
+                            id="colorBordeFichasPlantilla"
+                            value="#C5A46D"
+                    >
+                </div>
 
-            <!-- =================================================
-                 DISTRIBUCIÓN
-            ================================================== -->
+                <div class="campo-apariencia-general">
+                    <label for="colorTextoFichasPlantilla">
+                        Texto de las fichas
+                    </label>
+                    <input
+                            type="color"
+                            id="colorTextoFichasPlantilla"
+                            value="#EEE9DC"
+                    >
+                </div>
 
-            <fieldset class="grupo-plantilla">
-
-                <legend>
-                    Distribución
-                </legend>
-
-
-
-
-                <label for="columnasPlantilla">
-                    Columnas
-                </label>
-
-                <input
-                        type="number"
-                        id="columnasPlantilla"
-                        min="1"
-                        max="6"
-                        step="1"
-                        value="4">
-
-
-                <label for="formaFichaPlantilla">
-                    Forma de la ficha
-                </label>
-
+                <label for="formaFichaPlantilla">Forma</label>
                 <select id="formaFichaPlantilla">
-
-                    <option value="rectangular">
-                        Rectangular
-                    </option>
-
-                    <option value="redondeada">
-                        Redondeada
-                    </option>
-
-                    <option value="circular">
-                        Circular
-                    </option>
-
+                    <option value="rectangular">Rectangular</option>
+                    <option value="cuadrada">Cuadrada</option>
+                    <option value="redondeada">Redondeada</option>
                 </select>
 
-
-
-            </fieldset>
-
-
-
-
-            <!-- =================================================
-                 APARIENCIA
-            ================================================== -->
-
-            <fieldset class="grupo-plantilla">
-
-                <legend>
-                    Apariencia
-                </legend>
-
-
-                <label for="colorPrincipalPlantilla">
-                    Color principal
-                </label>
-
-                <input
-                        type="color"
-                        id="colorPrincipalPlantilla"
-                        value="#163A61">
-
-
-                <label for="colorSecundarioPlantilla">
-                    Color secundario
-                </label>
-
-                <input
-                        type="color"
-                        id="colorSecundarioPlantilla"
-                        value="#C7A85B">
-
-
-                <label for="colorFondoPlantilla">
-                    Color del titulo
-                </label>
-
-                <input
-                        type="color"
-                        id="colorFondoPlantilla"
-                        value="#E8E0CF">
-
-
-                <label for="colorTextoPlantilla">
-                    Color de lineas
-                </label>
-
-                <input
-                        type="color"
-                        id="colorTextoPlantilla"
-                        value="#222222">
-
-
-                <label for="fuenteTituloPlantilla">
-                    Fuente de títulos
-                </label>
-
-                <select id="fuenteTituloPlantilla">
-
-                    <option value="Courier New">
-                        Courier New
-                    </option>
-
-                    <option value="Arial">
-                        Arial
-                    </option>
-
-                    <option value="Georgia">
-                        Georgia
-                    </option>
-
-                    <option value="Times New Roman">
-                        Times New Roman
-                    </option>
-
+                <label for="columnasPlantilla">Columnas</label>
+                <select id="columnasPlantilla" name="columnasPlantilla">
+                    <option value="0">Automático</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
                 </select>
 
+            </section>
 
-                <label for="fuenteTextoPlantilla">
-                    Fuente del texto
+
+            <!-- 03. APARIENCIA DEL EXPLORADOR -->
+            <section class="bloque-configuracion bloque-apariencia-explorador">
+
+                <span class="referencia-configuracion">03 · EXPLORADOR</span>
+                <h3>Ventana del explorador</h3>
+
+                <label class="control-interruptor">
+                    <input
+                            type="checkbox"
+                            id="usarAparienciaGeneralExploradorPlantilla"
+                            checked
+                    >
+                    <span>Usar apariencia general de TODOS</span>
                 </label>
 
-                <select id="fuenteTextoPlantilla">
+                <div class="campo-apariencia-explorador">
+                    <label for="colorPanelVentanaPlantilla">Paneles</label>
+                    <input
+                            type="color"
+                            id="colorPanelVentanaPlantilla"
+                            value="#041018"
+                    >
+                </div>
 
-                    <option value="Arial">
-                        Arial
-                    </option>
+                <div class="campo-apariencia-explorador">
+                    <label for="colorTextoVentanaPlantilla">Texto</label>
+                    <input
+                            type="color"
+                            id="colorTextoVentanaPlantilla"
+                            value="#EEE9DC"
+                    >
+                </div>
 
-                    <option value="Courier New">
-                        Courier New
-                    </option>
+                <div class="campo-apariencia-explorador">
+                    <label for="colorAcentoVentanaPlantilla">Acentos</label>
+                    <input
+                            type="color"
+                            id="colorAcentoVentanaPlantilla"
+                            value="#DBB060"
+                    >
+                </div>
 
-                    <option value="Georgia">
-                        Georgia
-                    </option>
+                <div class="campo-apariencia-explorador">
 
-                    <option value="Times New Roman">
-                        Times New Roman
-                    </option>
+                    <label for="fondoImagenVentanaPlantilla">
+                        Imagen de fondo
+                    </label>
 
-                </select>
+                    <input
+                            type="file"
+                            id="fondoImagenVentanaPlantilla"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                    >
+
+                    <div id="vistaPreviaFondoVentanaPlantilla" hidden>
+                        <img
+                                id="imagenFondoVentanaPlantilla"
+                                alt="Vista previa del fondo de la ventana"
+                                style="max-width:100%;max-height:160px;object-fit:contain;"
+                        >
+                    </div>
+
+                    <button type="button" id="quitarFondoVentanaPlantilla">
+                        Quitar imagen de fondo
+                    </button>
+
+                </div>
+
+            </section>
 
 
-            </fieldset>
+            <!-- 04. TEXTOS -->
+            <section class="bloque-configuracion">
 
-            <!-- ORDEN DE LAS FICHAS ASOCIADAS -->
-            <fieldset class="grupo-plantilla">
-                <legend>Orden de las fichas asociadas</legend>
+                <span class="referencia-configuracion">04 · TEXTOS</span>
+                <h3>Textos del explorador</h3>
+
+                <label class="control-interruptor">
+                    <input
+                            type="checkbox"
+                            id="usarTextosGeneralesPlantilla"
+                            checked
+                    >
+                    <span>Usar textos generales de TODOS</span>
+                </label>
+
+
+                <h4>Encabezado</h4>
+
+                <label for="textoEncabezadoSuperiorPlantilla">
+                    Texto superior
+                </label>
+                <input
+                        type="text"
+                        id="textoEncabezadoSuperiorPlantilla"
+                        placeholder="ARCHIVO HISTÓRICO · 1982"
+                >
+
+                <label for="textoTituloPrincipalPlantilla">
+                    Título principal
+                </label>
+                <input
+                        type="text"
+                        id="textoTituloPrincipalPlantilla"
+                        placeholder="MALVINAS ARGENTINAS"
+                >
+
+                <label for="textoSubtituloPlantilla">Subtítulo</label>
+                <input
+                        type="text"
+                        id="textoSubtituloPlantilla"
+                        placeholder="VETERANOS · MEMORIA · HISTORIA · HOMENAJE"
+                >
+
+
+                <h4>Navegación e índice</h4>
+
+                <label for="textoBotonIndicePlantilla">Botón del índice</label>
+                <input
+                        type="text"
+                        id="textoBotonIndicePlantilla"
+                        placeholder="ÍNDICE"
+                >
+
+                <label for="textoTituloIndicePlantilla">Título del índice</label>
+                <input
+                        type="text"
+                        id="textoTituloIndicePlantilla"
+                        placeholder="Índice de veteranos"
+                >
+
+                <label for="textoTituloEtiquetasPlantilla">
+                    Título de etiquetas
+                </label>
+                <input
+                        type="text"
+                        id="textoTituloEtiquetasPlantilla"
+                        placeholder="ETIQUETAS"
+                >
+
+                <label for="textoEtiquetaIndicePlantilla">
+                    Etiqueta del índice
+                </label>
+                <input
+                        type="text"
+                        id="textoEtiquetaIndicePlantilla"
+                        placeholder="ARCHIVO"
+                >
+
+                <label for="textoIndiceVacioPlantilla">
+                    Mensaje de índice vacío
+                </label>
+                <input
+                        type="text"
+                        id="textoIndiceVacioPlantilla"
+                        placeholder="El índice aparecerá aquí."
+                >
+
+                <label for="textoMenusVaciosPlantilla">
+                    Mensaje sin menús
+                </label>
+                <input
+                        type="text"
+                        id="textoMenusVaciosPlantilla"
+                        placeholder="No hay menús disponibles."
+                >
+
+
+                <h4>Buscador</h4>
+
+                <label for="textoBotonBuscarPlantilla">
+                    Botón de búsqueda
+                </label>
+                <input
+                        type="text"
+                        id="textoBotonBuscarPlantilla"
+                        placeholder="BUSCAR"
+                >
+
+                <label for="textoTituloBuscadorPlantilla">
+                    Título del buscador
+                </label>
+                <input
+                        type="text"
+                        id="textoTituloBuscadorPlantilla"
+                        placeholder="Buscar veterano"
+                >
+
+                <label for="textoEtiquetaBuscadorPlantilla">
+                    Etiqueta del buscador
+                </label>
+                <input
+                        type="text"
+                        id="textoEtiquetaBuscadorPlantilla"
+                        placeholder="CONSULTA DE ARCHIVO"
+                >
+
+                <label for="textoPlaceholderBuscadorPlantilla">
+                    Texto de ejemplo
+                </label>
+                <input
+                        type="text"
+                        id="textoPlaceholderBuscadorPlantilla"
+                        placeholder="Escriba el nombre del veterano..."
+                >
+
+
+                <h4>Fichas</h4>
+
+                <label for="textoIdentificadorFichaPlantilla">
+                    Texto identificador
+                </label>
+                <input
+                        type="text"
+                        id="textoIdentificadorFichaPlantilla"
+                        value="ARCHIVO"
+                        placeholder="ARCHIVO"
+                >
+
+                <p class="ayuda-configuracion">
+                    Si queda vacío, no se muestra ninguna etiqueta.
+                </p>
+
+                <label for="textoBotonVerFichaPlantilla">
+                    Botón para abrir la ficha
+                </label>
+                <input
+                        type="text"
+                        id="textoBotonVerFichaPlantilla"
+                        placeholder="VER FICHA"
+                >
+
+                <label for="textoFichasVaciasPlantilla">
+                    Mensaje sin fichas
+                </label>
+                <input
+                        type="text"
+                        id="textoFichasVaciasPlantilla"
+                        placeholder="No se encontraron fichas."
+                >
+
+
+                <h4>Historia completa</h4>
+
+                <label for="textoOrganismoHistoriaPlantilla">
+                    Encabezado de la historia
+                </label>
+                <input
+                        type="text"
+                        id="textoOrganismoHistoriaPlantilla"
+                        placeholder="Museo Malvinas · Archivo Historico"
+                >
+
+                <label for="textoPieHistoriaPlantilla">
+                    Pie de la historia
+                </label>
+                <input
+                        type="text"
+                        id="textoPieHistoriaPlantilla"
+                        placeholder="Archivo Historico Digital"
+                >
+
+            </section>
+
+
+            <!-- 05. ORGANIZACIÓN -->
+            <section class="bloque-configuracion">
+
+                <span class="referencia-configuracion">05 · ORGANIZACIÓN</span>
+                <h3>Orden de las fichas</h3>
 
                 <label for="ordenFichasPlantilla">
                     Orden de visualización
                 </label>
 
                 <select id="ordenFichasPlantilla">
-                    <option value="titulo_asc">Título de la ficha (A → Z)</option>
-                    <option value="titulo_desc">Título de la ficha (Z → A)</option>
+                    <option value="titulo_asc">Título (A → Z)</option>
+                    <option value="titulo_desc">Título (Z → A)</option>
                     <option value="recientes">Más recientes primero</option>
                     <option value="antiguas">Más antiguas primero</option>
                     <option value="aleatorio">Aleatorio al recargar</option>
                 </select>
-            </fieldset>
+
+            </section>
 
 
-            <!-- =================================================
-                 CAMPOS DE LA FICHA
-            ================================================== -->
+            <!-- 06. CAMPOS -->
+            <section class="bloque-configuracion">
 
-            <fieldset class="grupo-plantilla">
-
-                <legend>
-                    Campos de la ficha
-                </legend>
-
+                <span class="referencia-configuracion">06 · CONTENIDO</span>
+                <h3>Campos de la ficha</h3>
 
                 <button
                         type="button"
@@ -292,24 +425,19 @@
                     + Agregar campo
                 </button>
 
-
                 <div
                         id="listaCamposPlantilla"
                         class="lista-campos-plantilla">
                 </div>
 
-            </fieldset>
+            </section>
 
 
-
-            <!-- =================================================
-                 GUARDAR PLANTILLA
-            ================================================== -->
-
+            <!-- GUARDAR -->
             <button
                     type="button"
                     id="btnGuardarPlantilla"
-                    class="btn-guardar-plantilla">
+                    class="btn-guardar-plantilla btn-guardar-configuracion">
                 Guardar plantilla
             </button>
 
@@ -318,13 +446,8 @@
     </div>
 
 
-    <!-- =========================================================
-         MODAL NUEVO / EDITAR CAMPO
-    ========================================================== -->
-
-    <div
-            id="modalCampoPlantilla"
-            class="modal-plantilla">
+    <!-- MODAL NUEVO / EDITAR CAMPO -->
+    <div id="modalCampoPlantilla" class="modal-plantilla">
 
         <div class="contenido-modal-plantilla-pequeno">
 
@@ -336,57 +459,22 @@
                 ✖
             </button>
 
+            <h2>Nuevo campo</h2>
 
-            <h2>
-                Nuevo campo
-            </h2>
+            <label for="etiquetaCampo">Etiqueta</label>
+            <input id="etiquetaCampo" type="text" autocomplete="off">
 
+            <label for="nombreCampo">Nombre interno</label>
+            <input id="nombreCampo" type="text" autocomplete="off">
 
-            <label for="etiquetaCampo">
-                Etiqueta
-            </label>
-
-            <input
-                    id="etiquetaCampo"
-                    type="text"
-                    autocomplete="off">
-
-
-            <label for="nombreCampo">
-                Nombre interno
-            </label>
-
-            <input
-                    id="nombreCampo"
-                    type="text"
-                    autocomplete="off">
-
-
-            <label for="tipoCampo">
-                Tipo
-            </label>
+            <label for="tipoCampo">Tipo</label>
 
             <select id="tipoCampo">
-
-                <option value="text">
-                    Texto
-                </option>
-
-                <option value="textarea">
-                    Área de texto
-                </option>
-
-                <option value="date">
-                    Fecha
-                </option>
-
-                <option value="number">
-                    Número
-                </option>
-
+                <option value="text">Texto</option>
+                <option value="textarea">Área de texto</option>
+                <option value="date">Fecha</option>
+                <option value="number">Número</option>
             </select>
-
-
 
             <div class="acciones-modal-plantilla">
 
@@ -396,7 +484,6 @@
                         class="btn-guardar-plantilla">
                     Guardar
                 </button>
-
 
                 <button
                         type="button"
@@ -412,13 +499,8 @@
     </div>
 
 
-    <!-- =========================================================
-         MODAL CONFIRMAR ELIMINACIÓN DE CAMPO
-    ========================================================== -->
-
-    <div
-            id="modalEliminarCampo"
-            class="modal-plantilla">
+    <!-- MODAL CONFIRMAR ELIMINACIÓN DE CAMPO -->
+    <div id="modalEliminarCampo" class="modal-plantilla">
 
         <div class="contenido-modal-confirmacion">
 
@@ -430,16 +512,9 @@
                 ✖
             </button>
 
+            <h3>Eliminar campo</h3>
 
-            <h3>
-                Eliminar campo
-            </h3>
-
-
-            <p>
-                ¿Está seguro que desea eliminar este campo?
-            </p>
-
+            <p>¿Está seguro que desea eliminar este campo?</p>
 
             <div class="acciones-modal-plantilla">
 
@@ -449,7 +524,6 @@
                         onclick="cerrarEliminarCampoPlantilla()">
                     Cancelar
                 </button>
-
 
                 <button
                         type="button"
@@ -465,13 +539,8 @@
     </div>
 
 
-    <!-- =========================================================
-         MODAL VISTA PREVIA
-    ========================================================== -->
-
-    <div
-            id="modalVistaPlantilla"
-            class="modal-plantilla">
+    <!-- MODAL VISTA PREVIA -->
+    <div id="modalVistaPlantilla" class="modal-plantilla">
 
         <div class="contenido-modal-preview">
 
@@ -483,11 +552,7 @@
                 ✖
             </button>
 
-
-            <h2>
-                Vista previa plantilla
-            </h2>
-
+            <h2>Vista previa de plantilla</h2>
 
             <div id="contenidoVistaPlantilla"></div>
 
@@ -496,13 +561,8 @@
     </div>
 
 
-    <!-- =========================================================
-         MODAL ELIMINAR PLANTILLA
-    ========================================================== -->
-
-    <div
-            id="modalEliminarPlantilla"
-            class="modal-plantilla">
+    <!-- MODAL ELIMINAR PLANTILLA -->
+    <div id="modalEliminarPlantilla" class="modal-plantilla">
 
         <div class="contenido-modal-eliminar-plantilla">
 
@@ -514,16 +574,11 @@
                 ✖
             </button>
 
-
-            <h2 class="titulo-plantillas">
-                Eliminar plantilla
-            </h2>
-
+            <h2 class="titulo-plantillas">Eliminar plantilla</h2>
 
             <p id="mensajeEliminarPlantilla">
                 ¿Seguro que desea eliminar esta plantilla?
             </p>
-
 
             <div class="acciones-modal-plantilla">
 
@@ -533,7 +588,6 @@
                         onclick="cerrarEliminarPlantilla()">
                     Cancelar
                 </button>
-
 
                 <button
                         type="button"
@@ -549,13 +603,8 @@
     </div>
 
 
-    <!-- =========================================================
-         MODAL MENSAJE
-    ========================================================== -->
-
-    <div
-            id="modalMensajePlantilla"
-            class="modal-plantilla">
+    <!-- MODAL MENSAJE -->
+    <div id="modalMensajePlantilla" class="modal-plantilla">
 
         <div class="contenido-modal-mensaje-plantilla">
 
@@ -567,14 +616,9 @@
                 ✖
             </button>
 
-
-            <h2 id="tituloMensajePlantilla">
-                Aviso
-            </h2>
-
+            <h2 id="tituloMensajePlantilla">Aviso</h2>
 
             <p id="textoMensajePlantilla"></p>
-
 
             <div class="acciones-modal-plantilla">
 

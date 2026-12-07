@@ -1,5 +1,7 @@
 const express = require("express");
 
+const uploadImagenConfiguracion =
+    require("../../config/multerImagenConfiguracion");
 const router = express.Router();
 
 
@@ -109,6 +111,18 @@ router.post(
     plantillaController.crearPlantilla
 );
 
+// =================================
+// SUBIR FONDO DE VENTANA
+// SOLO ADMIN
+// =================================
+
+router.post(
+    "/:id/ventana/fondo",
+    autenticarSupabase,
+    verificarRol("admin"),
+    uploadImagenConfiguracion.single("imagen"),
+    plantillaController.subirFondoVentana
+);
 
 
 // =================================

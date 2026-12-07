@@ -660,47 +660,6 @@ function crearTarjetaFicha(
     );
 
 
-    // ===================================================
-    // CABECERA DE EXPEDIENTE
-    // ===================================================
-
-    const cabecera =
-        document.createElement(
-            "div"
-        );
-
-
-    cabecera.className =
-        "cabeceraFicha";
-
-
-    const numero =
-        document.createElement(
-            "span"
-        );
-
-
-    numero.className =
-        "numeroFicha";
-
-
-    numero.textContent =
-        obtenerNumeroExpediente(
-            ficha
-        );
-
-
-    cabecera.appendChild(numero);
-    tarjeta.appendChild(cabecera);
-
-    const textoSuperior = crearTextoCurvo(
-        obtenerNumeroExpediente(ficha),
-        `expediente-${ficha.id_ficha}`,
-        "superior"
-    );
-
-    tarjeta.appendChild(textoSuperior);
-
 
     // ===================================================
     // FOTOGRAFÃA
@@ -796,95 +755,8 @@ function crearTarjetaFicha(
 
     tarjeta.appendChild(pie);
 
-    // Texto curvo inferior
-    const textoInferior = crearTextoCurvo(
-        "VER FICHA",
-        `consulta-${ficha.id_ficha}`,
-        "inferior"
-    );
-
-    tarjeta.appendChild(textoInferior);
-
 
     return tarjeta;
-
-}
-
-
-function crearTextoCurvo(texto, identificador, posicion) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-
-    svg.setAttribute(
-        "class",
-        `textoCurvoFicha textoCurvoFicha--${posicion}`
-    );
-    svg.setAttribute("viewBox", "0 0 300 300");
-    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-    svg.setAttribute("aria-hidden", "true");
-
-    const id = `arco-${String(identificador).replace(
-        /[^a-zA-Z0-9_-]/g,
-        "-"
-    )}`;
-
-    const camino = document.createElementNS(ns, "path");
-    camino.setAttribute("id", id);
-
-    // Ambos recorridos quedan dentro del SVG.
-
-
-    const recorrido =
-        posicion === "superior"
-            ? "M 18 85 Q 150 -52 282 85"
-            : posicion === "inferior"
-                ? "M 18 215 Q 150 370 282 215"
-                : "M 35 180 Q 150 340 265 180";
-
-    camino.setAttribute("d", recorrido);
-    camino.setAttribute("fill", "none");
-    svg.appendChild(camino);
-
-    const textoSvg = document.createElementNS(ns, "text");
-    textoSvg.setAttribute("text-anchor", "middle");
-
-    const ruta = document.createElementNS(ns, "textPath");
-    ruta.setAttribute("href", `#${id}`);
-    ruta.setAttributeNS(
-        "http://www.w3.org/1999/xlink",
-        "xlink:href",
-        `#${id}`
-    );
-    ruta.setAttribute("startOffset", "50%");
-    ruta.textContent = texto;
-
-    textoSvg.appendChild(ruta);
-    svg.appendChild(textoSvg);
-
-    return svg;
-}
-
-
-
-// =======================================================
-// OBTENER NÃšMERO DE EXPEDIENTE
-// =======================================================
-
-function obtenerNumeroExpediente(
-    ficha
-) {
-
-    if (
-        ficha.id_ficha !== undefined &&
-        ficha.id_ficha !== null
-    ) {
-
-        return `EXP. NÂº ${ficha.id_ficha}`;
-
-    }
-
-
-    return "EXP. NÂº ----";
 
 }
 
