@@ -154,13 +154,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
 
     const payload = obtenerPayload(evento);
 
-    const checksumRemoto = String(payload.checksum_sha256 || "").toLowerCase();
-
-    if (!/^[a-f0-9]{64}$/.test(checksumRemoto)) {
-        throw new Error("El checksum del archivo remoto no es válido.");
-    }
-
-    // Consultar el archivo que ya existe en la instalación local.
+    // Consultar primero el archivo que ya existe en la instalación local.
     const registros = await all(
         `SELECT ruta_archivo, storage_key, checksum_sha256
          FROM multimedia
@@ -169,6 +163,33 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
     );
 
     const actual = registros[0] || null;
+
+    // Un UPDATE de metadatos conserva el archivo local.
+    // No necesita checksum remoto ni descarga.
+    if (
+        evento.operacion === "UPDATE" &&
+        payload.archivo_cambiado === false
+    ) {
+        if (!actual || !actual.ruta_archivo) {
+            throw new Error(
+                `No existe un archivo local para aplicar el UPDATE de metadatos. Evento: ${evento.evento_id}.`
+            );
+        }
+
+        return {
+            ...evento,
+            payload_json: {
+                ...payload,
+                ruta_archivo: actual.ruta_archivo
+            }
+        };
+    }
+
+    const checksumRemoto = String(payload.checksum_sha256 || "").toLowerCase();
+
+    if (!/^[a-f0-9]{64}$/.test(checksumRemoto)) {
+        throw new Error("El checksum del archivo remoto no es válido.");
+    }
 
     if (actual && actual.ruta_archivo) {
         const raizProyecto = obtenerRaizDatos();
@@ -315,6 +336,13 @@ async function limpiarStagingConfirmado(eventos, idsConfirmados, idsEnConflicto 
         ) continue;
 
         const payload = obtenerPayload(evento);
+
+        // Los UPDATE de metadatos no tienen archivos en staging.
+        if (
+            evento.entidad === "multimedia" &&
+            evento.operacion === "UPDATE" &&
+            payload.archivo_cambiado === false
+        ) continue;
 
         // Solo configuraciones y plantillas con imagen tienen archivos en staging.
         if (
