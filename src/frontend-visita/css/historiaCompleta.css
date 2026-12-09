@@ -217,8 +217,7 @@
     font-weight: bold;
     letter-spacing: 2px;
 
-    color:
-        #f0e9d6;
+    color: var(--apariencia-general-color-texto, #f0e9d6);
 
     text-shadow:
         0 1px 3px rgba(0, 0, 0, .7);
@@ -2017,10 +2016,6 @@
    HISTORIA COMPLETA · TÍTULO Y SUBTÍTULO SUPERIOR
 ======================================================= */
 
-/* Título principal de la ficha */
-#historiaCompleta .historia-titulo {
-
-}
 /*subtitulo*/
 #historiaCompleta .historia-organismo {
     font-size: 13px !important;
