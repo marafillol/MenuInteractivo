@@ -350,14 +350,9 @@ router.post("/exchange", async (req, res) => {
                 // Un evento de metadatos nunca debe provocar una descarga.
                 // Se conserva la referencia al archivo que ya existe en Render.
                 if (payload.archivo_cambiado === false) {
-                    if (
-                        !actual ||
-                        !actual.ruta_archivo ||
-                        !actual.storage_key ||
-                        !actual.checksum_sha256
-                    ) {
+                    if (!actual || !actual.ruta_archivo) {
                         throw new Error(
-                            "No se puede actualizar el multimedia: faltan los metadatos del archivo existente en Render."
+                            "No se puede actualizar el multimedia: no existe una ruta de archivo previa en Render."
                         );
                     }
 
@@ -366,8 +361,8 @@ router.post("/exchange", async (req, res) => {
                         payload_json: {
                             ...payload,
                             ruta_archivo: actual.ruta_archivo,
-                            storage_key: actual.storage_key,
-                            checksum_sha256: actual.checksum_sha256
+                            storage_key: actual.storage_key || null,
+                            checksum_sha256: actual.checksum_sha256 || null
                         }
                     };
                 }
