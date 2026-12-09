@@ -1409,10 +1409,7 @@
     line-height: 1.8;
 }
 
-/* Etiquetas / clasificación */
-#historiaCompleta .historia-etiqueta {
 
-}
 
 #historiaCompleta .historia-etiqueta:hover {
 
@@ -1922,7 +1919,7 @@
     margin-left: 8px;
 
     background: var(--apariencia-general-color-fondo, #163A46);
-    color: #E8E0CF;
+    color: var(--apariencia-general-color-texto, #E8E0CF);
 
     border: 1px solid var(--apariencia-general-color-borde, #C7A85B);
     border-left: none;
@@ -2925,4 +2922,115 @@ body.totem-left .carruselMultimedia .carrusel-ventana {
     bottom: auto;
     border-bottom: 0;
     border-top: 8px solid #F4EBDD;
+}
+/* =========================================================
+   HISTORIA COMPLETA · INDICADORES DE INTERACCIÓN
+========================================================= */
+
+/* ETIQUETAS: indican que se pueden tocar */
+#historiaCompleta .historia-etiqueta {
+    cursor: pointer;
+    transition:
+        transform .18s ease,
+        filter .18s ease,
+        box-shadow .18s ease;
+}
+
+#historiaCompleta .historia-etiqueta:hover,
+#historiaCompleta .historia-etiqueta:focus-visible {
+    filter: brightness(1.2);
+    transform: translateY(-2px);
+    box-shadow: 0 3px 9px rgba(0, 0, 0, .25);
+}
+
+#historiaCompleta .historia-etiqueta:active {
+    transform: translateY(0) scale(.97);
+}
+
+/* FICHAS RELACIONADAS: indican que se pueden abrir */
+#historiaCompleta .historia-relacionada {
+    cursor: pointer;
+    outline: none;
+}
+
+#historiaCompleta .historia-relacionada:focus-visible {
+    outline: 2px solid var(--apariencia-general-color-borde, #C7A85B);
+    outline-offset: 3px;
+}
+
+#historiaCompleta .historia-relacionada:active {
+    transform: translateY(0) scale(.98);
+}
+
+/* El botón VER FICHA refuerza la acción */
+#historiaCompleta .historia-relacionada-ver {
+    cursor: pointer;
+}
+
+#historiaCompleta .historia-relacionada-ver::after {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-left: 5px;
+    border-top: 1px solid currentColor;
+    border-right: 1px solid currentColor;
+    transform: rotate(45deg);
+    vertical-align: 2px;
+}
+
+/* En dispositivos táctiles no dependemos del hover */
+@media (hover: none) {
+    #historiaCompleta .historia-etiqueta {
+        box-shadow: 0 2px 5px rgba(0, 0, 0, .2);
+    }
+
+    #historiaCompleta .historia-relacionada {
+        border-color: var(--apariencia-general-color-borde, #C7A85B);
+    }
+}
+
+/* Respetar preferencias de movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+    #historiaCompleta .historia-etiqueta,
+    #historiaCompleta .historia-relacionada {
+        transition: none;
+    }
+}
+
+/* =========================================================
+   INVITACIÓN VISUAL AL TOQUE · ANIMACIÓN CONTINUA
+========================================================= */
+
+@keyframes invitacionTactil {
+    0%, 100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.07);
+    }
+}
+
+/* Etiquetas */
+#historiaCompleta .historia-etiqueta {
+    animation: invitacionTactil 1.8s ease-in-out infinite;
+}
+
+/* Fichas asociadas */
+#historiaCompleta .historia-relacionada {
+    animation: invitacionTactil 2.2s ease-in-out infinite;
+}
+
+#historiaCompleta .historia-etiqueta:active,
+#historiaCompleta .historia-relacionada:active {
+    animation-play-state: running;
+}
+
+/* Respetar preferencias de movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+    #historiaCompleta .historia-etiqueta,
+    #historiaCompleta .historia-relacionada {
+        animation: none;
+    }
 }
