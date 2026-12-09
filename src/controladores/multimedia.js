@@ -259,6 +259,7 @@ const actualizarMultimedia = async(req,res)=>{
             checksum_sha256: req.file
                 ? obtenerMetadatosSubida(req.file, rutaNuevaSubida).checksum_sha256
                 : multimediaActual.checksum_sha256 ?? null,
+            archivoNuevo: Boolean(req.file),
             actualizado: fechaArgentina()
         };
 

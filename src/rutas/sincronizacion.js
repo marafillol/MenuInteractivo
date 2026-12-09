@@ -327,12 +327,85 @@ router.post("/exchange", async (req, res) => {
                 ? evento.payload_json
                 : JSON.parse(evento.payload_json || "{}");
 
-            // Las imágenes de multimedia mantienen su tratamiento actual.
-            if (evento.entidad === "multimedia") {
-                const archivo = await almacenamiento.descargarArchivoSincronizado(payload.storage_key);
-                const checksum = createHash("sha256").update(archivo).digest("hex");
+            // Los archivos multimedia solo se transfieren si cambió su contenido.
 
-                if (checksum !== payload.checksum_sha256) {
+            if (evento.entidad === "multimedia") {
+                // Consultar el registro multimedia que ya existe en Render.
+                const registros = await new Promise((resolve, reject) => {
+                    db.all(
+                        `SELECT ruta_archivo, storage_key, checksum_sha256
+                         FROM multimedia
+                         WHERE sync_id = ?
+                         LIMIT 1`,
+                        [evento.sync_id],
+                        (error, filas) => {
+                            if (error) return reject(error);
+                            resolve(filas || []);
+                        }
+                    );
+                });
+
+                const actual = registros[0] || null;
+
+                // Un evento de metadatos nunca debe provocar una descarga.
+                // Se conserva la referencia al archivo que ya existe en Render.
+                if (payload.archivo_cambiado === false) {
+                    if (
+                        !actual ||
+                        !actual.ruta_archivo ||
+                        !actual.storage_key ||
+                        !actual.checksum_sha256
+                    ) {
+                        throw new Error(
+                            "No se puede actualizar el multimedia: faltan los metadatos del archivo existente en Render."
+                        );
+                    }
+
+                    return {
+                        ...evento,
+                        payload_json: {
+                            ...payload,
+                            ruta_archivo: actual.ruta_archivo,
+                            storage_key: actual.storage_key,
+                            checksum_sha256: actual.checksum_sha256
+                        }
+                    };
+                }
+
+                // Si el archivo no cambió, conservar la URL pública existente.
+                // No se vuelve a descargar ni transferir el contenido.
+                if (
+                    actual &&
+                    actual.ruta_archivo &&
+                    actual.storage_key &&
+                    actual.checksum_sha256 &&
+                    actual.storage_key === payload.storage_key &&
+                    String(actual.checksum_sha256).toLowerCase() ===
+                        String(payload.checksum_sha256 || "").toLowerCase()
+                ) {
+                    return {
+                        ...evento,
+                        payload_json: {
+                            ...payload,
+                            ruta_archivo: actual.ruta_archivo
+                        }
+                    };
+                }
+
+                // Si es un archivo nuevo o cambió su identidad, descargarlo
+                // y verificar su integridad como hasta ahora.
+                const archivo = await almacenamiento.descargarArchivoSincronizado(
+                    payload.storage_key
+                );
+
+                const checksum = createHash("sha256")
+                    .update(archivo)
+                    .digest("hex");
+
+                if (
+                    checksum !==
+                    String(payload.checksum_sha256 || "").toLowerCase()
+                ) {
                     throw new Error("El checksum multimedia remoto no coincide.");
                 }
 
@@ -340,7 +413,9 @@ router.post("/exchange", async (req, res) => {
                     ...evento,
                     payload_json: {
                         ...payload,
-                        ruta_archivo: almacenamiento.obtenerUrlPublica(payload.storage_key)
+                        ruta_archivo: almacenamiento.obtenerUrlPublica(
+                            payload.storage_key
+                        )
                     }
                 };
             }

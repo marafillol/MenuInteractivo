@@ -102,7 +102,17 @@ async function obtenerBytesPendientes(evento, ruta, payload) {
 
 async function subirMultimediaPendiente(evento, url, secreto) {
     if (evento.entidad !== "multimedia" || evento.operacion === "DELETE") return;
+
     const payload = obtenerPayload(evento);
+
+    // Los eventos nuevos de metadatos no necesitan transferir archivos.
+    // Los eventos antiguos sin esta propiedad conservan su compatibilidad.
+    if (
+        evento.operacion === "UPDATE" &&
+        payload.archivo_cambiado === false
+    ) {
+        return;
+    }
     const ruta = obtenerRutaStaging(evento);
     const contenido = await obtenerBytesPendientes(evento, ruta, payload);
     const checksum = createHash("sha256").update(contenido).digest("hex");
@@ -127,55 +137,170 @@ async function subirMultimediaPendiente(evento, url, secreto) {
     if (!respuesta.ok) throw new Error(`No se pudo transferir multimedia (HTTP ${respuesta.status}).`);
 }
 
+
+
 async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos = []) {
-    if (evento.entidad !== "multimedia" || evento.operacion === "DELETE") return parsearPayload(evento);
-    if (!UUID_RE.test(String(evento.sync_id || "")) ||
-        !Number.isSafeInteger(Number(evento.version_resultado)) || Number(evento.version_resultado) < 1) {
+    if (evento.entidad !== "multimedia" || evento.operacion === "DELETE") {
+        return parsearPayload(evento);
+    }
+
+    if (
+        !UUID_RE.test(String(evento.sync_id || "")) ||
+        !Number.isSafeInteger(Number(evento.version_resultado)) ||
+        Number(evento.version_resultado) < 1
+    ) {
         throw new Error("La identidad o versión del archivo remoto no es válida.");
     }
+
     const payload = obtenerPayload(evento);
+
+    const checksumRemoto = String(payload.checksum_sha256 || "").toLowerCase();
+
+    if (!/^[a-f0-9]{64}$/.test(checksumRemoto)) {
+        throw new Error("El checksum del archivo remoto no es válido.");
+    }
+
+    // Consultar el archivo que ya existe en la instalación local.
+    const registros = await all(
+        `SELECT ruta_archivo, storage_key, checksum_sha256
+         FROM multimedia
+         WHERE sync_id = ?`,
+        [evento.sync_id]
+    );
+
+    const actual = registros[0] || null;
+
+    if (actual && actual.ruta_archivo) {
+        const raizProyecto = obtenerRaizDatos();
+        const rutaRegistrada = String(actual.ruta_archivo);
+
+        // Solo comprobar archivos locales, nunca intentar leer una URL.
+        if (!/^https?:\/\//i.test(rutaRegistrada)) {
+            const rutaLocal = path.resolve(raizProyecto, rutaRegistrada);
+            const rutaRelativa = path.relative(raizProyecto, rutaLocal);
+
+            // Evitar salir de la carpeta del proyecto.
+            const perteneceAlProyecto =
+                rutaRelativa !== "" &&
+                !rutaRelativa.startsWith("..") &&
+                !path.isAbsolute(rutaRelativa);
+
+            if (perteneceAlProyecto) {
+                try {
+                    const contenidoLocal = await fs.promises.readFile(rutaLocal);
+                    const checksumLocal = createHash("sha256")
+                        .update(contenidoLocal)
+                        .digest("hex");
+
+                    // Si el contenido local coincide con el remoto,
+                    // conservar el archivo y evitar una descarga innecesaria.
+                    if (checksumLocal === checksumRemoto) {
+                        return {
+                            ...evento,
+                            payload_json: {
+                                ...payload,
+                                ruta_archivo: actual.ruta_archivo
+                            }
+                        };
+                    }
+                } catch (error) {
+                    if (error.code !== "ENOENT") {
+                        throw error;
+                    }
+                }
+            }
+        }
+    }
+
+    // Si el archivo no existe o su contenido cambió,
+    // descargarlo y validar su integridad.
     const endpoint = url.replace(/\/exchange\/?$/i, "/media/download") +
         "?key=" + encodeURIComponent(payload.storage_key || "");
+
     const respuesta = await fetch(endpoint, {
         headers: { authorization: `Bearer ${secreto}` },
-        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(60000) : undefined
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
     });
-    if (!respuesta.ok) throw new Error(`No se pudo descargar multimedia (HTTP ${respuesta.status}).`);
+
+    if (!respuesta.ok) {
+        throw new Error(
+            `No se pudo descargar multimedia (HTTP ${respuesta.status}). ` +
+            `Evento: ${evento.evento_id}. ` +
+            `Storage key: ${payload.storage_key || "(vacía)"}.`
+        );
+    }
+
     const contenido = Buffer.from(await respuesta.arrayBuffer());
-    const checksum = createHash("sha256").update(contenido).digest("hex");
-    if (checksum !== payload.checksum_sha256) {
+    const checksum = createHash("sha256")
+        .update(contenido)
+        .digest("hex");
+
+    if (checksum !== checksumRemoto) {
         throw new Error("El checksum de multimedia recibida no coincide.");
     }
 
-    const tipo = String(payload.tipo_multi || "archivo").replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "archivo";
+    const tipo = String(payload.tipo_multi || "archivo")
+        .replace(/[^a-z0-9_-]/gi, "")
+        .toLowerCase() || "archivo";
+
     const extension = path.extname(String(payload.storage_key || ""));
-    if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) throw new Error("La extensión multimedia recibida no es válida.");
+
+    if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) {
+        throw new Error("La extensión multimedia recibida no es válida.");
+    }
+
     const raizProyecto = obtenerRaizDatos();
     const carpeta = path.join(raizProyecto, "imagenes", "multimedia", tipo);
+
     await fs.promises.mkdir(carpeta, { recursive: true });
+
     const nombre = `${evento.sync_id}-v${evento.version_resultado}${extension}`;
     const destino = path.join(carpeta, nombre);
     const temporal = destino + ".sync-tmp";
+
     let existia = true;
-    try { await fs.promises.access(destino); } catch (error) {
+
+    try {
+        await fs.promises.access(destino);
+    } catch (error) {
         if (error.code !== "ENOENT") throw error;
         existia = false;
     }
+
     await fs.promises.writeFile(temporal, contenido, { flag: "wx" }).catch(async (error) => {
         if (error.code !== "EEXIST") throw error;
+
         await fs.promises.unlink(temporal).catch(() => {});
-        throw new Error("Ya existe una descarga temporal para este archivo; se evita sobrescribirla.");
+
+        throw new Error(
+            "Ya existe una descarga temporal para este archivo; se evita sobrescribirla."
+        );
     });
+
     await fs.promises.rename(temporal, destino);
-    if (!existia) archivosNuevos.push({ evento_id: evento.evento_id, ruta: destino });
+
+    if (!existia) {
+        archivosNuevos.push({
+            evento_id: evento.evento_id,
+            ruta: destino
+        });
+    }
+
     return {
         ...evento,
         payload_json: {
             ...payload,
-            ruta_archivo: path.relative(raizProyecto, destino).split(path.sep).join("/")
+            ruta_archivo: path.relative(raizProyecto, destino)
+                .split(path.sep)
+                .join("/")
         }
     };
 }
+
+
+
 
 async function limpiarStagingConfirmado(eventos, idsConfirmados, idsEnConflicto = []) {
     const confirmados = new Set(idsConfirmados);
@@ -504,27 +629,54 @@ async function sincronizarUnaVez() {
         Object.keys(ENTIDADES)
     );
 
+
     const eventosParaEnviar = [];
+    const identidadesBloqueadas = new Set();
 
     for (const evento of pendientes) {
-        let eventoPreparado = parsearPayload(evento);
+        const identidad = `${evento.entidad}:${evento.sync_id || evento.evento_id}`;
 
-        await subirMultimediaPendiente(eventoPreparado, url, secreto);
+        // Si un evento anterior de la misma entidad y registro
+        // no pudo prepararse, conservamos el orden y no enviamos
+        // eventos posteriores de ese mismo registro.
+        if (identidadesBloqueadas.has(identidad)) {
+            continue;
+        }
 
-        await subirImagenConfiguracionPendiente(
-            eventoPreparado,
-            url,
-            secreto
-        );
+        try {
+            let eventoPreparado = parsearPayload(evento);
 
-        eventoPreparado = await prepararImagenFichaSaliente(
-            eventoPreparado,
-            url,
-            secreto
-        );
+            await subirMultimediaPendiente(
+                eventoPreparado,
+                url,
+                secreto
+            );
 
-        eventosParaEnviar.push(eventoPreparado);
+            await subirImagenConfiguracionPendiente(
+                eventoPreparado,
+                url,
+                secreto
+            );
+
+            eventoPreparado = await prepararImagenFichaSaliente(
+                eventoPreparado,
+                url,
+                secreto
+            );
+
+            eventosParaEnviar.push(eventoPreparado);
+
+        } catch (error) {
+            identidadesBloqueadas.add(identidad);
+
+
+
+            console.warn(
+                `[Sincronización] Se conserva pendiente el evento ${evento.evento_id}: ${error.message}`
+            );
+        }
     }
+
 
     const respuesta = await fetch(url, {
         method: "POST",
@@ -554,7 +706,7 @@ async function sincronizarUnaVez() {
         throw new Error("La respuesta del servidor de sincronización está incompleta.");
     }
 
-    const idsPendientes = new Set(pendientes.map((evento) => evento.evento_id));
+    const idsPendientes = new Set(eventosParaEnviar.map((evento) => evento.evento_id));
     const idsConfirmados = new Set(datos.acknowledged);
 
     if (
@@ -571,7 +723,7 @@ async function sincronizarUnaVez() {
         .map(item => item.evento_id);
 
     await limpiarStagingConfirmado(
-        pendientes,
+        eventosParaEnviar,
         datos.acknowledged,
         idsEnConflictoRemotos
     );

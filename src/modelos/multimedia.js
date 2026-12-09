@@ -59,12 +59,20 @@ async function outboxMultimediaDisponible() {
     }
 }
 
-async function obtenerMetadatosArchivo(datos, syncId, anterior = {}, version = 1) {
+
+async function obtenerMetadatosArchivo(
+    datos,
+    syncId,
+    anterior = {},
+    version = 1,
+    archivoNuevo = true
+) {
     const ruta = String(datos.ruta_archivo || "");
     const raizProyecto = path.resolve(__dirname, "../..");
     const rutaAbsoluta = path.resolve(raizProyecto, ruta);
     const raizMultimedia = path.join(raizProyecto, "imagenes", "multimedia");
     const relativa = path.relative(raizMultimedia, rutaAbsoluta);
+
     const esArchivoLocalSeguro = Boolean(ruta) &&
         !path.isAbsolute(ruta) &&
         relativa !== "" &&
@@ -77,36 +85,75 @@ async function obtenerMetadatosArchivo(datos, syncId, anterior = {}, version = 1
             checksum_sha256: datos.checksum_sha256 ?? anterior.checksum_sha256 ?? null,
             mime_type: datos.mime_type ?? anterior.mime_type ?? null,
             tamano_bytes: datos.tamano_bytes ?? anterior.tamano_bytes ?? null,
+            archivo_cambiado: Boolean(archivoNuevo),
             storage_key: datos.storage_key ?? anterior.storage_key ?? null
         };
     }
 
+    // En una actualización sin archivo nuevo se conservan los metadatos.
+    if (!archivoNuevo) {
+        return {
+            checksum_sha256: anterior.checksum_sha256 ?? null,
+            mime_type: anterior.mime_type ?? null,
+            tamano_bytes: anterior.tamano_bytes ?? null,
+            archivo_cambiado: false,
+            storage_key: anterior.storage_key ?? null
+        };
+    }
+
     const contenido = await fs.promises.readFile(rutaAbsoluta);
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    // Si el contenido no cambió, no generar otra versión de almacenamiento.
+    if (
+        anterior.checksum_sha256 &&
+        String(anterior.checksum_sha256).toLowerCase() === checksum
+    ) {
+        return {
+            checksum_sha256: checksum,
+            mime_type: datos.mime_type ?? anterior.mime_type ?? null,
+            tamano_bytes: contenido.length,
+            archivo_cambiado: false,
+            storage_key: anterior.storage_key ?? null
+        };
+    }
+
     const extensionOriginal = path.extname(rutaAbsoluta).toLowerCase();
-    const extension = /^\.[a-z0-9]{1,10}$/.test(extensionOriginal) ? extensionOriginal : "";
+    const extension = /^\.[a-z0-9]{1,10}$/.test(extensionOriginal)
+        ? extensionOriginal
+        : "";
+
     const tipo = String(datos.tipo_multi || anterior.tipo_multi || "archivo")
         .replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "archivo";
+
     let storageKey = null;
 
     if (syncId) {
-        const carpetaPendiente = path.join(raizProyecto, "database", ".sync-pending", syncId);
+        const carpetaPendiente = path.join(
+            raizProyecto,
+            "database",
+            ".sync-pending",
+            syncId
+        );
+
         await fs.promises.mkdir(carpetaPendiente, { recursive: true });
+
         await fs.promises.writeFile(
             path.join(carpetaPendiente, `v${version}${extension}`),
             contenido
         );
+
         storageKey = `multimedia/${tipo}/${syncId}/v${version}${extension}`;
     }
 
     return {
-        checksum_sha256: createHash("sha256").update(contenido).digest("hex"),
+        checksum_sha256: checksum,
         mime_type: datos.mime_type ?? anterior.mime_type ?? null,
         tamano_bytes: contenido.length,
+        archivo_cambiado: true,
         storage_key: storageKey
     };
 }
-
-
 
 
 // =======================================================
@@ -267,7 +314,13 @@ const actualizar = async (id, datos) => {
             if (anterior.sync_id) {
                 throw new Error("No se puede modificar multimedia sincronizada hacia una ficha sin identidad reconciliada.");
             }
-            const metadatosLocales = await obtenerMetadatosArchivo(datos, null, anterior);
+            const metadatosLocales = await obtenerMetadatosArchivo(
+                datos,
+                null,
+                anterior,
+                Number(anterior.sync_version || 1),
+                Boolean(datos.archivoNuevo)
+            );
             await consultar(`
                 UPDATE multimedia SET
                     id_ficha = ?, descripcion = ?, ruta_archivo = ?, tipo_multi = ?,
@@ -286,7 +339,13 @@ const actualizar = async (id, datos) => {
         const syncId = anterior.sync_id || randomUUID();
         const versionBase = Number(anterior.sync_version || 1);
         const versionResultado = anterior.sync_id ? versionBase + 1 : 1;
-        const metadatos = await obtenerMetadatosArchivo(datos, syncId, anterior, versionResultado);
+        const metadatos = await obtenerMetadatosArchivo(
+            datos,
+            syncId,
+            anterior,
+            versionResultado,
+            Boolean(datos.archivoNuevo)
+        );
         await consultar(`
             UPDATE multimedia SET
                 id_ficha = ?, descripcion = ?, ruta_archivo = ?, tipo_multi = ?,
