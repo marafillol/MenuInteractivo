@@ -530,18 +530,37 @@ router.post("/exchange", async (req, res) => {
         });
 
         if (resultado.aplicados.length > 0) {
-            await cachePublica.actualizarCachePublica([
-                "fichas",
-                "menus",
-                "etiquetas"
-            ]);
+            try {
+                await cachePublica.actualizarCachePublica([
+                    "fichas",
+                    "menus",
+                    "etiquetas"
+                ]);
+            } catch (error) {
+                console.error(
+                    "[sync] Los eventos se guardaron, pero falló la actualización de la caché pública:",
+                    error?.message || error
+                );
+
+                if (error?.stack) {
+                    console.error(error.stack);
+                }
+            }
         }
 
         delete resultado.aplicados;
 
         return res.json(resultado);
     } catch (error) {
-        console.error("[sync] Falló el intercambio:", error);
+        console.error(
+            "[sync] Falló el intercambio:",
+            error?.message || error
+        );
+
+        if (error?.stack) {
+            console.error(error.stack);
+        }
+
         return res.status(503).json({
             error: "No se pudo completar el intercambio de sincronización."
         });
