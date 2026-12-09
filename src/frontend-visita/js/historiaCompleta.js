@@ -2533,7 +2533,7 @@ function pintarRelacionadas(ficha) {
         const boton = document.createElement("button");
         boton.type = "button";
         boton.className = "historia-relacionada-ver";
-        boton.textContent = "VER FICHA →";
+        boton.textContent = "VER FICHA";
         boton.setAttribute(
             "aria-label",
             `Ver ficha: ${relacionada.titulo || "Ficha sin título"}`
