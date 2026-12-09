@@ -541,8 +541,10 @@ router.post("/exchange", async (req, res) => {
 
         return res.json(resultado);
     } catch (error) {
-        console.error("[sync] Falló el intercambio; código=", error.code || "sin_codigo");
-        return res.status(503).json({ error: "No se pudo completar el intercambio de sincronización." });
+        console.error("[sync] Falló el intercambio:", error);
+        return res.status(503).json({
+            error: "No se pudo completar el intercambio de sincronización."
+        });
     }
 });
 

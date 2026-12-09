@@ -492,17 +492,59 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
     const rutaNormalizada = imagen.replace(/\\/g, "/");
     const segmentos = rutaNormalizada.split("/");
 
-    // Solo se transfieren imágenes nuevas de la carpeta habitual de fichas.
+    // Solo se permiten las carpetas conocidas de imágenes de fichas.
+    const carpetasPermitidas = [
+        ["imagenes", "fichas"],
+        ["imagenes", "importadas-supabase", "migracion", "fichas"]
+    ];
+
+    const carpetaRelativa = carpetasPermitidas.find((partes) =>
+        segmentos.length > partes.length &&
+        partes.every((parte, indice) => segmentos[indice] === parte)
+    );
+
     if (
-        segmentos.length < 3 ||
-        segmentos[0] !== "imagenes" ||
-        segmentos[1] !== "fichas" ||
-        segmentos.some(segmento => !segmento || segmento === "." || segmento === "..")
+        !carpetaRelativa ||
+        segmentos.some(segmento =>
+            !segmento || segmento === "." || segmento === ".."
+        )
     ) {
         throw new Error(
             `No se puede transferir automáticamente esta ruta de imagen: ${imagen}`
         );
     }
+
+    const raizProyecto = obtenerRaizDatos();
+    const carpetaFichas = path.resolve(raizProyecto, ...carpetaRelativa);
+    const rutaAbsoluta = path.resolve(raizProyecto, ...segmentos);
+
+    // La ruta resuelta debe permanecer dentro de la carpeta permitida.
+    const relativa = path.relative(carpetaFichas, rutaAbsoluta);
+
+    if (
+        !relativa ||
+        relativa === ".." ||
+        relativa.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativa)
+    ) {
+        throw new Error("La ruta de imagen intenta salir de una carpeta permitida.");
+    }
+
+    // Verificar también las ubicaciones reales para impedir escapes
+    // mediante enlaces simbólicos.
+    const carpetaReal = await fs.promises.realpath(carpetaFichas);
+    const archivoReal = await fs.promises.realpath(rutaAbsoluta);
+    const relativaReal = path.relative(carpetaReal, archivoReal);
+
+    if (
+        !relativaReal ||
+        relativaReal === ".." ||
+        relativaReal.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativaReal)
+    ) {
+        throw new Error("La imagen no pertenece físicamente a la carpeta permitida.");
+    }
+
 
     if (
         !UUID_RE.test(String(evento.sync_id || "")) ||
@@ -516,40 +558,10 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
     const mimeType = MIME_IMAGENES[extension];
 
     if (!mimeType) {
-        throw new Error(`Formato de imagen no admitido para sincronización: ${extension || "(sin extensión)"}`);
+        throw new Error(
+            `Formato de imagen no admitido para sincronización: ${extension || "(sin extensión)"}`
+        );
     }
-
-    const raizProyecto = obtenerRaizDatos();
-    const carpetaFichas = path.resolve(raizProyecto, "imagenes", "fichas");
-    const rutaAbsoluta = path.resolve(raizProyecto, ...segmentos);
-
-    // Primera comprobación: la ruta resuelta debe permanecer dentro de fichas.
-    const relativa = path.relative(carpetaFichas, rutaAbsoluta);
-
-    if (
-        !relativa ||
-        relativa === ".." ||
-        relativa.startsWith(".." + path.sep) ||
-        path.isAbsolute(relativa)
-    ) {
-        throw new Error("La ruta de imagen intenta salir de la carpeta de fichas.");
-    }
-
-    // Segunda comprobación: también se controla la ubicación real,
-    // para impedir escapes mediante enlaces simbólicos.
-    const carpetaReal = await fs.promises.realpath(carpetaFichas);
-    const archivoReal = await fs.promises.realpath(rutaAbsoluta);
-    const relativaReal = path.relative(carpetaReal, archivoReal);
-
-    if (
-        !relativaReal ||
-        relativaReal === ".." ||
-        relativaReal.startsWith(".." + path.sep) ||
-        path.isAbsolute(relativaReal)
-    ) {
-        throw new Error("La imagen no pertenece físicamente a la carpeta de fichas.");
-    }
-
     const informacion = await fs.promises.stat(archivoReal);
 
     if (!informacion.isFile()) {
