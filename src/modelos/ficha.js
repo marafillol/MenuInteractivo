@@ -26,6 +26,7 @@ const { randomUUID } = require("node:crypto");
 const { esModoLocal } = require("../config/modoServidor");
 const { registrarEvento } = require("../servicios/sincronizacion/outbox");
 const { obtenerIdDispositivo } = require("../servicios/sincronizacion/dispositivo");
+const RelacionFicha = require("./relacionFichaModelo");
 
 function consultarPromesa(sql, valores = []) {
     return new Promise((resolve, reject) => db.all(sql, valores, (error, filas) =>
@@ -420,7 +421,11 @@ const eliminarCompleta = async (id) => {
         }
 
         const resultado = await consultar(
-            "SELECT COUNT(*) AS cantidad FROM multimedia WHERE id_ficha = ?", [id]
+            `SELECT COUNT(*) AS cantidad
+             FROM multimedia
+             WHERE id_ficha = ?
+               AND sync_deleted_at IS NULL`,
+            [id]
         );
         const cantidad = Number(resultado.rows[0]?.cantidad || 0);
         if (cantidad > 0) return { eliminada: false, multimedia: cantidad };
@@ -439,6 +444,11 @@ const eliminarCompleta = async (id) => {
             const versionBase = Number(ficha.sync_version || 1);
             const versionResultado = versionBase + 1;
             const eliminadoEn = new Date().toISOString();
+            await RelacionFicha.eliminarRelacionesEnTransaccion(
+                consultar,
+                dispositivoId,
+                id
+            );
             await consultar(`
                 UPDATE ficha
                 SET visible = 0, sync_deleted_at = ?, sync_version = ?,

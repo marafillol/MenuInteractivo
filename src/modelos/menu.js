@@ -413,7 +413,13 @@ const eliminarSiVacio = async (id) => {
         return db.withTransaction(async (consultar) => {
             const menu = await consultar("SELECT * FROM menu WHERE id_menu = ?", [id]);
             if (!menu.rows.length) return { encontrado: false, cantidad: 0 };
-            const conteo = await consultar("SELECT COUNT(*) AS cantidad FROM ficha WHERE id_menu = ?", [id]);
+            const conteo = await consultar(
+                `SELECT COUNT(*) AS cantidad
+                 FROM ficha
+                 WHERE id_menu = ?
+                   AND sync_deleted_at IS NULL`,
+                [id]
+            );
             const cantidad = Number(conteo.rows[0]?.cantidad || 0);
             if (cantidad > 0) return { encontrado: true, menu: menu.rows[0], cantidad };
             await consultar("DELETE FROM menu WHERE id_menu = ?", [id]);
@@ -426,7 +432,13 @@ const eliminarSiVacio = async (id) => {
         const consulta = await consultar("SELECT * FROM menu WHERE id_menu = ?", [id]);
         const menu = consulta.rows[0];
         if (!menu || menu.sync_deleted_at) return { encontrado: false, cantidad: 0 };
-        const conteo = await consultar("SELECT COUNT(*) AS cantidad FROM ficha WHERE id_menu = ?", [id]);
+        const conteo = await consultar(
+            `SELECT COUNT(*) AS cantidad
+             FROM ficha
+             WHERE id_menu = ?
+               AND sync_deleted_at IS NULL`,
+            [id]
+        );
         const cantidad = Number(conteo.rows[0]?.cantidad || 0);
         if (cantidad > 0) return { encontrado: true, menu, cantidad };
 

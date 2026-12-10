@@ -82,7 +82,33 @@ async function eliminarFilaRelacion(consultar, dispositivoId, relacion) {
 
 class RelacionFicha {
     static async obtenerRelaciones(idFicha) {
-        const filtro = await outboxDisponible() ? "AND rf.sync_deleted_at IS NULL" : "";
+        const usaOutbox = await outboxDisponible();
+
+        const filtro = usaOutbox
+            ? `
+                AND rf.sync_deleted_at IS NULL
+                AND (
+                    (
+                        rf.id_ficha_origen = ?
+                        AND ficha_destino.id_ficha IS NOT NULL
+                        AND ficha_destino.sync_deleted_at IS NULL
+                    )
+                    OR
+                    (
+                        rf.id_ficha_destino = ?
+                        AND ficha_origen.id_ficha IS NOT NULL
+                        AND ficha_origen.sync_deleted_at IS NULL
+                    )
+                )
+            `
+            : `
+                AND (
+                    (rf.id_ficha_origen = ? AND ficha_destino.id_ficha IS NOT NULL)
+                    OR
+                    (rf.id_ficha_destino = ? AND ficha_origen.id_ficha IS NOT NULL)
+                )
+            `;
+
         return new Promise((resolve, reject) => {
             db.all(`
                 SELECT
@@ -97,14 +123,40 @@ class RelacionFicha {
                     ON ficha_origen.id_ficha = rf.id_ficha_origen
                 LEFT JOIN ficha AS ficha_destino
                     ON ficha_destino.id_ficha = rf.id_ficha_destino
-                WHERE (rf.id_ficha_origen = ? OR rf.id_ficha_destino = ?) ${filtro}
+                WHERE (rf.id_ficha_origen = ? OR rf.id_ficha_destino = ?)
+                ${filtro}
                 ORDER BY titulo
-            `, [idFicha, idFicha, idFicha, idFicha], (error, filas) =>
+            `, [
+                idFicha, idFicha,
+                idFicha, idFicha,
+                idFicha, idFicha
+            ], (error, filas) =>
                 error ? reject(error) : resolve(filas)
             );
         });
     }
 
+    static async eliminarRelacionesEnTransaccion(consultar, dispositivoId, idFicha) {
+        if (!await outboxDisponible()) {
+            await consultar(
+                "DELETE FROM relacion_ficha WHERE id_ficha_origen = ? OR id_ficha_destino = ?",
+                [idFicha, idFicha]
+            );
+            return;
+        }
+
+        const filas = await consultar(
+            `SELECT *
+             FROM relacion_ficha
+             WHERE (id_ficha_origen = ? OR id_ficha_destino = ?)
+               AND sync_deleted_at IS NULL`,
+            [idFicha, idFicha]
+        );
+
+        for (const relacion of filas.rows) {
+            await eliminarFilaRelacion(consultar, dispositivoId, relacion);
+        }
+    }
     static async eliminarRelacionesFicha(idFicha) {
         if (!await outboxDisponible() || typeof db.withTransaction !== "function") {
             return new Promise((resolve, reject) => db.run(
@@ -115,14 +167,13 @@ class RelacionFicha {
         }
 
         const dispositivoId = await obtenerIdDispositivo();
+
         return db.withTransaction(async (consultar) => {
-            const filas = await consultar(
-                "SELECT * FROM relacion_ficha WHERE (id_ficha_origen = ? OR id_ficha_destino = ?) AND sync_deleted_at IS NULL",
-                [idFicha, idFicha]
+            await this.eliminarRelacionesEnTransaccion(
+                consultar,
+                dispositivoId,
+                idFicha
             );
-            for (const relacion of filas.rows) {
-                await eliminarFilaRelacion(consultar, dispositivoId, relacion);
-            }
         });
     }
 
