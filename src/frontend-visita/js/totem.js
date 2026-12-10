@@ -169,13 +169,74 @@
 
     const reiniciarPantalla = async () => {
         if (reiniciando) return;
+
         reiniciando = true;
 
         try {
-            await fetch(window.location.href, { method: 'HEAD', cache: 'no-store' });
-            window.location.reload();
-        } catch (e) {
+
+            // Comprobar que el servidor sigue disponible.
+            const respuesta = await fetch(
+                window.location.href,
+                {
+                    method: "HEAD",
+                    cache: "no-store"
+                }
+            );
+
+            if (!respuesta.ok) {
+                throw new Error(
+                    `Servidor no disponible: HTTP ${respuesta.status}`
+                );
+            }
+
+            // Cerrar correctamente la historia y su multimedia.
+            if (
+                typeof window.cerrarHistoriaCompleta === "function"
+            ) {
+                window.cerrarHistoriaCompleta();
+            }
+
+            // Restablecer menú y etiquetas.
+            window.exploradorPublico?.reiniciar?.();
+
+            // Volver al explorador mediante el sistema de transiciones.
+            if (
+                typeof window.mostrarExplorador !== "function"
+            ) {
+                throw new Error(
+                    "No está disponible mostrarExplorador()."
+                );
+            }
+
+            // Cerrar la descripción de cualquier etiqueta abierta.
+            if (typeof window.cerrarGlobitoEtiqueta === "function") {
+                window.cerrarGlobitoEtiqueta();
+            }
+
+            if (typeof window.mostrarBienvenida !== "function") {
+                throw new Error("No está disponible mostrarBienvenida().");
+            }
+
+            await window.mostrarBienvenida();
+
+            // Comenzar nuevamente a contar el tiempo de inactividad.
+            ultimaActividad = Date.now();
+
+            console.log(
+                "[TOTEM] Pantalla reiniciada sin recargar el documento."
+            );
+
+        } catch (error) {
+
+            console.warn(
+                "[TOTEM] No se pudo reiniciar la pantalla:",
+                error
+            );
+
+        } finally {
+
             reiniciando = false;
+
         }
     };
 

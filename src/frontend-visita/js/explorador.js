@@ -704,9 +704,9 @@ async function cargarFichasExplorador() {
             respuestaMenus,
             respuestaEtiquetas
         ] = await Promise.all([
-            fetch("/api/public/fichas"),
-            fetch("/api/public/menus"),
-            fetch("/api/public/etiquetas"),
+            fetch("/api/public/fichas", { cache: "no-store" }),
+            fetch("/api/public/menus", { cache: "no-store" }),
+            fetch("/api/public/etiquetas", { cache: "no-store" }),
             cargarTextosGeneralesExplorador()
         ]);
 
@@ -2511,19 +2511,15 @@ function manejarClickExterior(evento) {
 // =======================================================
 
 window.exploradorPublico = {
+    cargar: cargarFichasExplorador,
+    obtener: () => [...fichasExplorador],
+    buscar: filtrarFichasExplorador,
+    cerrar: cerrarPaneles,
 
-    cargar:
-        cargarFichasExplorador,
-
-    obtener:
-        () => [...fichasExplorador],
-
-    buscar:
-        filtrarFichasExplorador,
-
-    cerrar:
-        cerrarPaneles
-
+    reiniciar: () => {
+        menuActivoExplorador = null;
+        etiquetaActivaExplorador = null;
+    }
 };
 
 

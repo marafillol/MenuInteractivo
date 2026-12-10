@@ -2731,6 +2731,9 @@ window.abrirHistoriaCompleta =
 window.cerrarHistoriaCompleta =
     cerrarHistoriaCompleta;
 
+window.cerrarGlobitoEtiqueta =
+    cerrarGlobitoEtiqueta;
+
 /* =======================================================
    CERRAR EL GLOBITO AL DESPLAZAR CUALQUIER CONTENEDOR
 ======================================================= */
