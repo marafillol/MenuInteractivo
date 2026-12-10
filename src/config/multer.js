@@ -1,27 +1,29 @@
+
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 const { estaConfigurado } = require("./almacenamientoSupabase");
+const { obtenerRutaImagenes } = require("./rutasDatos");
 
 const obtenerDirectorioDestino = (req) => {
     if (req.baseUrl.includes("menus")) {
-        return path.join("imagenes", "menus");
+        return obtenerRutaImagenes("menus");
     }
 
     if (req.baseUrl.includes("fichas")) {
-        return path.join("imagenes", "fichas");
+        return obtenerRutaImagenes("fichas");
     }
 
     if (req.baseUrl.includes("multimedia")) {
         switch (req.body.tipo_multi) {
             case "imagen":
-                return path.join("imagenes", "multimedia", "imagen");
+                return obtenerRutaImagenes("multimedia", "imagen");
             case "video":
-                return path.join("imagenes", "multimedia", "videos");
+                return obtenerRutaImagenes("multimedia", "videos");
             case "audio":
-                return path.join("imagenes", "multimedia", "audios");
+                return obtenerRutaImagenes("multimedia", "audios");
             default:
-                return path.join("imagenes", "multimedia", "documentos");
+                return obtenerRutaImagenes("multimedia", "documentos");
         }
     }
 
@@ -39,17 +41,16 @@ const storage = estaConfigurado
                 return;
             }
 
-            // Crear directorios faltantes para instalaciones locales nuevas.
-            fs.mkdir(path.resolve(process.cwd(), destino), { recursive: true }, (error) => {
+            fs.mkdir(destino, { recursive: true }, (error) => {
                 cb(error, destino);
             });
         },
 
         filename: (req, file, cb) => {
-            // Evitar que el nombre original aporte segmentos de ruta.
             const nombreOriginal = path.basename(
                 String(file.originalname || "archivo").replace(/\\/g, "/")
             );
+
             const nombreSeguro = nombreOriginal
                 .normalize("NFD")
                 .replace(/[\u0300-\u036f]/g, "")

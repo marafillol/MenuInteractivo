@@ -12,11 +12,12 @@
 //   • manifiesto.json              → resumen y errores, si hubo
 // =========================================================
 
-const path = require("path");
+
 const fs = require("fs");
 const { Readable } = require("stream");
 const archiver = require("archiver");
 const { createClient } = require("@supabase/supabase-js");
+const { obtenerRutaImagenes } = require("../config/rutasDatos");
 
 // ADAPTAR si hace falta: ruta al database.js del proyecto.
 // Funciona tanto con PostgreSQL (DATABASE_URL) como con SQLite.
@@ -364,7 +365,7 @@ zip.on("error", (err) => {
 
 
         // 3. Archivos locales (modo sin Supabase) ----------
-        const carpetaLocal = path.resolve("imagenes");
+        const carpetaLocal = obtenerRutaImagenes();
 
         if (fs.existsSync(carpetaLocal)) {
             zip.directory(carpetaLocal, "almacenamiento-local/imagenes", false);

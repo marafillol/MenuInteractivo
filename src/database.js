@@ -11,8 +11,9 @@ if (esModoSupabase) {
 // Importa la librería sqlite3 para trabajar con la base de datos SQLite
 // y path para manejar rutas de archivos de forma segura.
 const sqlite3 = require("sqlite3").verbose();
+const { obtenerRutaBaseDatos } = require("./config/rutasDatos");
+const fs = require("fs");
 const path = require("path");
-
 
 // =====================================================
 // CONFIGURACIÓN DE LA BASE DE DATOS
@@ -20,10 +21,20 @@ const path = require("path");
 
 // Define la ruta absoluta donde se encuentra el archivo SQLite.
 // La base de datos utilizada por el sistema es museo.db.
-const dbPath = process.env.DATABASE_SQLITE_PATH
-    ? path.resolve(process.env.DATABASE_SQLITE_PATH)
-    : path.resolve(__dirname, "../database/museo.db");
+const dbPath = obtenerRutaBaseDatos();
+// Crear la carpeta de datos si todavía no existe.
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+// Se determina antes de abrir SQLite, porque la conexión crea el archivo.
+const esArchivoNuevo = !fs.existsSync(dbPath);
+// Marca externa para identificar una instalación nueva pendiente.
+// Permite reintentar la preparación si el proceso se interrumpe.
+const rutaMarcaInstalacion = `${dbPath}.sync-install-pending`;
 
+if (esArchivoNuevo && !fs.existsSync(rutaMarcaInstalacion)) {
+    fs.writeFileSync(rutaMarcaInstalacion, "pendiente\n", {
+        flag: "wx"
+    });
+}
 
 // =====================================================
 // CONEXIÓN CON LA BASE DE DATOS
@@ -52,7 +63,7 @@ const db = new sqlite3.Database(dbPath, (err) => {
 });
 
 
-
+db.rutaMarcaInstalacion = rutaMarcaInstalacion;
 // =====================================================
 // CREACIÓN DE TABLAS
 // =====================================================
@@ -61,7 +72,21 @@ const db = new sqlite3.Database(dbPath, (err) => {
 // asegurando que las tablas se creen en el orden correcto.
 db.serialize(() => {
 
+    // Marca persistente para completar la preparación de una instalación nueva.
+    // No se crea ni modifica esta marca en bases de datos existentes.
+    if (fs.existsSync(rutaMarcaInstalacion)) {
+        db.run(`
+            CREATE TABLE IF NOT EXISTS sync_instalacion_estado (
+                clave TEXT PRIMARY KEY,
+                valor TEXT NOT NULL
+            )
+        `);
 
+        db.run(`
+            INSERT OR IGNORE INTO sync_instalacion_estado (clave, valor)
+            VALUES ('esquema_contenido', 'pendiente')
+        `);
+    }
 
     // =================================================
     // TABLA USUARIO

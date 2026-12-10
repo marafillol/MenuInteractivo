@@ -2,7 +2,9 @@
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { estaConfigurado } = require("./almacenamientoSupabase");
+const { obtenerRutaImagenes } = require("./rutasDatos");
 
 const extensionesPermitidas = [
     ".jpg",
@@ -23,13 +25,10 @@ const storage = estaConfigurado
     ? multer.memoryStorage()
     : multer.diskStorage({
         destination: (req, file, cb) => {
-            const destino = path.join(
-                "imagenes",
-                "configuracion"
-            );
+            const destino = obtenerRutaImagenes("configuracion");
 
             fs.mkdir(
-                path.resolve(process.cwd(), destino),
+                destino,
                 { recursive: true },
                 (error) => cb(error, destino)
             );
@@ -45,7 +44,7 @@ const storage = estaConfigurado
 
             cb(
                 null,
-                `${Date.now()}-${require("crypto").randomBytes(6).toString("hex")}${extension}`
+                `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${extension}`
             );
         }
     });

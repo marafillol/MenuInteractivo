@@ -40,6 +40,12 @@ const path = require("node:path");
 const { esModoLocal } = require("../config/modoServidor");
 const { registrarEvento } = require("../servicios/sincronizacion/outbox");
 const { obtenerIdDispositivo } = require("../servicios/sincronizacion/dispositivo");
+const {
+    RAIZ_DATOS,
+    obtenerRutaImagenes,
+    obtenerRutaArchivosPendientes
+} = require("../config/rutasDatos");
+
 
 function consultarPromesa(sql, valores = []) {
     return new Promise((resolve, reject) => db.all(sql, valores, (error, filas) =>
@@ -68,9 +74,8 @@ async function obtenerMetadatosArchivo(
     archivoNuevo = true
 ) {
     const ruta = String(datos.ruta_archivo || "");
-    const raizProyecto = path.resolve(__dirname, "../..");
-    const rutaAbsoluta = path.resolve(raizProyecto, ruta);
-    const raizMultimedia = path.join(raizProyecto, "imagenes", "multimedia");
+    const rutaAbsoluta = path.resolve(RAIZ_DATOS, ruta);
+    const raizMultimedia = obtenerRutaImagenes("multimedia");
     const relativa = path.relative(raizMultimedia, rutaAbsoluta);
 
     const esArchivoLocalSeguro = Boolean(ruta) &&
@@ -130,9 +135,7 @@ async function obtenerMetadatosArchivo(
 
     if (syncId) {
         const carpetaPendiente = path.join(
-            raizProyecto,
-            "database",
-            ".sync-pending",
+            obtenerRutaArchivosPendientes(),
             syncId
         );
 
@@ -319,7 +322,10 @@ const actualizar = async (id, datos) => {
                 null,
                 anterior,
                 Number(anterior.sync_version || 1),
-                Boolean(datos.archivoNuevo)
+                (
+                    Boolean(datos.archivoNuevo) ||
+                    String(datos.ruta_archivo || "") !== String(anterior.ruta_archivo || "")
+                )
             );
             await consultar(`
                 UPDATE multimedia SET
@@ -344,7 +350,10 @@ const actualizar = async (id, datos) => {
             syncId,
             anterior,
             versionResultado,
-            Boolean(datos.archivoNuevo)
+            (
+                Boolean(datos.archivoNuevo) ||
+                String(datos.ruta_archivo || "") !== String(anterior.ruta_archivo || "")
+            )
         );
         await consultar(`
             UPDATE multimedia SET

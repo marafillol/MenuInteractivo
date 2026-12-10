@@ -13,6 +13,7 @@ const path = require("path");
 const fs = require("fs");
 const db = require("./database");
 const { esModoLocal, modoServidor } = require("./config/modoServidor");
+const { obtenerRutaImagenes } = require("./config/rutasDatos");
 
 const app = express();
 
@@ -60,6 +61,7 @@ app.use(
     )
 );
 
+app.use("/imagenes", express.static(obtenerRutaImagenes()));
 
 // Recursos incluidos con el proyecto para funcionar sin CDN.
 app.use("/proveedores/lucide", express.static(path.join(__dirname, "../node_modules/lucide/dist/umd")));
@@ -197,12 +199,6 @@ app.use(
     dashboardRoutes
 );
 
-app.use(
-    "/imagenes",
-    express.static(
-        path.join(__dirname,"../imagenes")
-    )
-);
 
 app.use(
     "/api/menus",
@@ -341,6 +337,15 @@ async function iniciarServidor() {
                 "Conexión inicial con la base de datos preparada"
             );
         }
+        // Preparar el esquema de sincronización únicamente
+        // cuando se trate de una instalación SQLite nueva.
+        if (esModoLocal) {
+            const { inicializarEsquemaNuevo } = require(
+                "./servicios/sincronizacion/inicializarEsquemaNuevo"
+            );
+
+            await inicializarEsquemaNuevo();
+        }
 
         // La caché pública se utiliza en ambos modos.
         // Preparar los datos antes de aceptar peticiones.
@@ -350,23 +355,15 @@ async function iniciarServidor() {
 
         // Iniciar la sincronización automática únicamente en modo local.
         if (esModoLocal) {
-            const marcaInicializacion = await new Promise((resolve, reject) => {
-                db.get(
-                    "SELECT valor FROM configuracion WHERE clave = ?",
-                    ["sync.initial_import_completed"],
-                    (error, fila) => {
-                        if (error) return reject(error);
-                        resolve(fila?.valor || null);
-                    }
-                );
-            });
+            const clienteSync = require("./servicios/sincronizacion/cliente");
+            const sincronizacionIniciada = clienteSync.iniciarSincronizacionAutomatica();
 
-            if (marcaInicializacion) {
-                const clienteSync = require("./servicios/sincronizacion/cliente");
-                clienteSync.iniciarSincronizacionAutomatica();
-                console.log("Sincronización automática habilitada: base inicializada.");
+            if (sincronizacionIniciada) {
+                console.log("Sincronización automática iniciada.");
             } else {
-                console.log("Sincronización automática omitida: falta la marca de inicialización local.");
+                console.log(
+                    "Sincronización automática no iniciada: falta configurar SYNC_REMOTE_URL o SYNC_SHARED_SECRET."
+                );
             }
         }
 

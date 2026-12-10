@@ -10,6 +10,8 @@ test("SQLite prepara integridad referencial, WAL, busy_timeout y migraciones", (
     const archivoDb = path.join(directorio, "prueba.db");
     const codigo = `
         const db = require("./src/database");
+        const { inicializarEsquemaNuevo } = require("./src/servicios/sincronizacion/inicializarEsquemaNuevo");
+
         const consultar = (sql, valores = []) => new Promise((resolve, reject) => {
             db.get(sql, valores, (error, fila) => error ? reject(error) : resolve(fila));
         });
@@ -21,6 +23,8 @@ test("SQLite prepara integridad referencial, WAL, busy_timeout y migraciones", (
         });
         (async () => {
             await db.preparar();
+            await inicializarEsquemaNuevo();
+
             const fk = await consultar("PRAGMA foreign_keys");
             const wal = await consultar("PRAGMA journal_mode");
             const timeout = await consultar("PRAGMA busy_timeout");

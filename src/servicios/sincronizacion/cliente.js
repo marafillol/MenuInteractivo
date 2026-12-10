@@ -7,6 +7,11 @@ const { obtenerIdDispositivo } = require("./dispositivo");
 const { ENTIDADES, procesarLote } = require("./protocolo");
 const { estaPreparado } = require("./esquema");
 const Usuario = require("../../modelos/usuario");
+const {
+    RAIZ_DATOS,
+    obtenerRutaImagenes,
+    obtenerRutaArchivosPendientes
+} = require("../../config/rutasDatos");
 
 const CLAVE_CURSOR = "sync.cursor.supabase";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,11 +20,6 @@ let temporizador = null;
 let enCurso = false;
 
 
-function obtenerRaizDatos() {
-    return path.resolve(
-        process.env.SYNC_DATA_ROOT || path.resolve(__dirname, "../../../")
-    );
-}
 
 function all(sql, valores = []) {
     return new Promise((resolve, reject) => db.all(sql, valores, (error, filas) =>
@@ -65,7 +65,7 @@ function obtenerRutaStaging(evento) {
     const payload = obtenerPayload(evento);
     const extension = path.extname(String(payload.storage_key || ""));
     if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) throw new Error("La extensión del archivo pendiente no es válida.");
-    const raiz = path.join(obtenerRaizDatos(), "database", ".sync-pending");
+    const raiz = obtenerRutaArchivosPendientes();
     const ruta = path.resolve(raiz, evento.sync_id, `v${evento.version_resultado}${extension}`);
     if (!ruta.startsWith(raiz + path.sep)) throw new Error("La ruta de staging multimedia no es válida.");
     return ruta;
@@ -82,8 +82,8 @@ async function obtenerBytesPendientes(evento, ruta, payload) {
     // se recupera el archivo actual solo si su checksum coincide exactamente.
     const filas = await all("SELECT ruta_archivo FROM multimedia WHERE sync_id = ?", [evento.sync_id]);
     const rutaLocal = String(filas[0]?.ruta_archivo || "");
-    const raizProyecto = obtenerRaizDatos();
-    const raizMultimedia = path.join(raizProyecto, "imagenes", "multimedia");
+    const raizProyecto = RAIZ_DATOS;
+    const raizMultimedia = obtenerRutaImagenes("multimedia");
     const absoluta = path.resolve(raizProyecto, rutaLocal);
     const relativa = path.relative(raizMultimedia, absoluta);
     if (!rutaLocal || path.isAbsolute(rutaLocal) || relativa === "" ||
@@ -192,7 +192,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
     }
 
     if (actual && actual.ruta_archivo) {
-        const raizProyecto = obtenerRaizDatos();
+        const raizProyecto = RAIZ_DATOS;
         const rutaRegistrada = String(actual.ruta_archivo);
 
         // Solo comprobar archivos locales, nunca intentar leer una URL.
@@ -272,8 +272,8 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
         throw new Error("La extensión multimedia recibida no es válida.");
     }
 
-    const raizProyecto = obtenerRaizDatos();
-    const carpeta = path.join(raizProyecto, "imagenes", "multimedia", tipo);
+    const raizProyecto = RAIZ_DATOS;
+    const carpeta = obtenerRutaImagenes("multimedia", tipo);
 
     await fs.promises.mkdir(carpeta, { recursive: true });
 
@@ -426,8 +426,8 @@ async function limpiarDescargasNoAplicadas(archivos, idsNoAplicados) {
 // Solo recolecta archivos generados por el cliente de sincronización
 // (UUID-vN.ext). Nunca toca URLs, rutas heredadas ni archivos subidos manualmente.
 async function limpiarMultimediaHuerfana() {
-    const raizProyecto = obtenerRaizDatos();
-    const raizMultimedia = path.join(raizProyecto, "imagenes", "multimedia");
+    const raizProyecto = RAIZ_DATOS;
+    const raizMultimedia = obtenerRutaImagenes("multimedia");
     const filas = await all("SELECT ruta_archivo FROM multimedia WHERE ruta_archivo IS NOT NULL");
     const referenciados = new Set(filas.map((fila) =>
         path.resolve(raizProyecto, String(fila.ruta_archivo))
@@ -542,7 +542,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         );
     }
 
-    const raizProyecto = obtenerRaizDatos();
+    const raizProyecto = RAIZ_DATOS;
     const carpetaFichas = path.resolve(raizProyecto, ...carpetaRelativa);
     const rutaAbsoluta = path.resolve(raizProyecto, ...segmentos);
 
@@ -1001,6 +1001,10 @@ async function ejecutarCiclo() {
     enCurso = true;
 
     try {
+        if (!await estaPreparado(Object.keys(ENTIDADES))) {
+            console.warn("[sync] Esquema pendiente. Se pospone la sincronización.");
+            return;
+        }
         let hayUsuariosPendientes = false;
 
         // 1. Primero se envían los cambios locales de usuarios.
@@ -1083,9 +1087,18 @@ async function ejecutarCiclo() {
 }
 
 function iniciarSincronizacionAutomatica(intervaloMs = 30000) {
-    if (!esModoLocal || temporizador || !obtenerUrlIntercambio() || !process.env.SYNC_SHARED_SECRET) {
+    const secreto = process.env.SYNC_SHARED_SECRET;
+
+    if (
+        !esModoLocal ||
+        temporizador ||
+        !obtenerUrlIntercambio() ||
+        typeof secreto !== "string" ||
+        secreto.length < 32
+    ) {
         return false;
     }
+
     ejecutarCiclo();
     temporizador = setInterval(ejecutarCiclo, intervaloMs);
     temporizador.unref?.();
@@ -1412,8 +1425,8 @@ async function prepararImagenConfiguracionEntrante(
         throw new Error("La ruta de imagen recibida no coincide con el manifiesto.");
     }
 
-    const raizProyecto = obtenerRaizDatos();
-    const carpeta = path.join(raizProyecto, "imagenes", "configuracion");
+    const raizProyecto = RAIZ_DATOS;
+    const carpeta = obtenerRutaImagenes("configuracion");
 
     await fs.promises.mkdir(carpeta, { recursive: true });
 

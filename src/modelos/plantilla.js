@@ -52,7 +52,11 @@ async function outboxPlantillaDisponible() {
 }
 
 
-const RAIZ_PROYECTO = path.resolve(__dirname, "../..");
+const {
+    obtenerRutaDatos,
+    obtenerRutaImagenes,
+    obtenerRutaArchivosPendientes
+} = require("../config/rutasDatos");
 
 const EXTENSIONES_IMAGEN_PLANTILLA = new Map([
     [".jpg", "image/jpeg"],
@@ -90,15 +94,9 @@ async function prepararImagenPlantilla(plantillaJson, syncId, version) {
         throw new Error("La ruta del fondo de la plantilla no es válida.");
     }
 
-    const directorioImagenes = path.resolve(
-        RAIZ_PROYECTO,
-        "imagenes/configuracion"
-    );
+    const directorioImagenes = obtenerRutaImagenes("configuracion");
 
-    const rutaOriginal = path.resolve(
-        RAIZ_PROYECTO,
-        rutaNormalizada
-    );
+    const rutaOriginal = obtenerRutaDatos(rutaNormalizada);
 
     const rutaReal = await fs.promises.realpath(rutaOriginal);
     const directorioReal = await fs.promises.realpath(directorioImagenes);
@@ -124,9 +122,7 @@ async function prepararImagenPlantilla(plantillaJson, syncId, version) {
         .digest("hex");
 
     const directorioStaging = path.join(
-        RAIZ_PROYECTO,
-        "database",
-        ".sync-pending",
+        obtenerRutaArchivosPendientes(),
         syncId
     );
 

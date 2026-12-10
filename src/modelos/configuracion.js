@@ -14,7 +14,10 @@ const CLAVES_SINCRONIZABLES = new Set([
     "estilo_visitante"
 ]);
 
-const RAIZ_PROYECTO = path.resolve(__dirname, "../..");
+const {
+    obtenerRutaImagenes,
+    obtenerRutaArchivosPendientes
+} = require("../config/rutasDatos");
 
 const EXTENSIONES_IMAGEN = new Map([
     [".jpg", "image/jpeg"],
@@ -53,14 +56,11 @@ async function prepararImagenConfiguracion(valor, syncId, version) {
     }
 
     const rutaNormalizada = rutaImagen.replace(/\\/g, "/");
-    const directorioImagenes = path.resolve(
-        RAIZ_PROYECTO,
-        "imagenes/configuracion"
-    );
+    const directorioImagenes = obtenerRutaImagenes("configuracion");
 
-    const rutaOriginal = path.resolve(
-        RAIZ_PROYECTO,
-        rutaNormalizada
+    const rutaOriginal = obtenerRutaImagenes(
+        "configuracion",
+        path.basename(rutaNormalizada)
     );
 
     const rutaReal = await fs.promises.realpath(rutaOriginal);
@@ -87,9 +87,7 @@ async function prepararImagenConfiguracion(valor, syncId, version) {
         .digest("hex");
 
     const directorioStaging = path.join(
-        RAIZ_PROYECTO,
-        "database",
-        ".sync-pending",
+        obtenerRutaArchivosPendientes(),
         syncId
     );
 

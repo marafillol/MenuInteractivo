@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { createHash } = require("node:crypto");
 const { esModoSupabase } = require("./modoServidor");
+const { RAIZ_DATOS, obtenerRutaImagenes } = require("./rutasDatos");
 
 const bucket = process.env.SUPABASE_BUCKET || "multimedia";
 const urlProyectoConfigurada = process.env.SUPABASE_URL;
@@ -169,13 +170,12 @@ const eliminarArchivo = async (rutaPublica) => {
     }
 
     if (!supabase) {
-        const raizProyecto = path.resolve(__dirname, "../..");
         const rutaRelativa = String(rutaPublica)
             .replace(/^\/+/, "")
             .replace(/\\/g, "/");
 
-        const rutaAbsoluta = path.resolve(raizProyecto, rutaRelativa);
-        const directorioImagenes = path.join(raizProyecto, "imagenes");
+        const rutaAbsoluta = path.resolve(RAIZ_DATOS, rutaRelativa);
+        const directorioImagenes = obtenerRutaImagenes();
 
         const relativa = path.relative(directorioImagenes, rutaAbsoluta);
 
