@@ -125,13 +125,38 @@ async function tieneIndiceUnicoSyncId(tabla) {
 async function tieneColumnas(tabla, columnasRequeridas) {
     const columnas = await columnasDe(tabla);
     const nombres = new Set(columnas.map((columna) => columna.name));
+    const faltantes = columnasRequeridas.filter((nombre) => !nombres.has(nombre));
 
-    return columnasRequeridas.every((nombre) => nombres.has(nombre));
+    if (faltantes.length > 0) {
+        console.error(
+            `[SYNC][ESQUEMA] Tabla ${tabla}: faltan columnas: ${faltantes.join(", ")}`
+        );
+        return false;
+    }
+
+    return true;
 }
 
+async function verificarIndice(tabla) {
+    const existe = await tieneIndiceUnicoSyncId(tabla);
+
+    if (!existe) {
+        console.error(
+            `[SYNC][ESQUEMA] Tabla ${tabla}: falta el índice único ux_${tabla}_sync_id`
+        );
+    }
+
+    return existe;
+}
 
 async function estaPreparado(tablas) {
-    if (typeof db.withTransaction !== "function" || !Array.isArray(tablas)) {
+    if (typeof db.withTransaction !== "function") {
+        console.error("[SYNC][ESQUEMA] db.withTransaction no está disponible.");
+        return false;
+    }
+
+    if (!Array.isArray(tablas)) {
+        console.error("[SYNC][ESQUEMA] El argumento tablas no es un array.");
         return false;
     }
 
@@ -144,7 +169,7 @@ async function estaPreparado(tablas) {
                     return false;
                 }
 
-                if (!await tieneIndiceUnicoSyncId(tabla)) {
+                if (!await verificarIndice(tabla)) {
                     return false;
                 }
 
@@ -154,6 +179,9 @@ async function estaPreparado(tablas) {
             const columnasAuxiliares = COLUMNAS_AUXILIARES[tabla];
 
             if (!columnasAuxiliares) {
+                console.error(
+                    `[SYNC][ESQUEMA] Tabla no reconocida: ${tabla}`
+                );
                 return false;
             }
 
@@ -162,12 +190,10 @@ async function estaPreparado(tablas) {
             }
         }
 
-        // Todas las operaciones de outbox necesitan esta tabla.
         if (!await tieneColumnas("sync_eventos", COLUMNAS_AUXILIARES.sync_eventos)) {
             return false;
         }
 
-        // Los metadatos adicionales solo son necesarios para multimedia.
         if (
             entidadesSolicitadas.has("multimedia") &&
             !await tieneColumnas("multimedia", COLUMNAS_MULTIMEDIA)
@@ -175,7 +201,6 @@ async function estaPreparado(tablas) {
             return false;
         }
 
-        // La sincronización integral necesita todas las estructuras auxiliares.
         const preparacionCompleta = ENTIDADES.every(
             (entidad) => entidadesSolicitadas.has(entidad)
         );
@@ -201,12 +226,12 @@ async function estaPreparado(tablas) {
     } catch (error) {
         console.error(
             "[SYNC][ESQUEMA] Error al verificar preparación:",
+            error.code || "sin_codigo",
             error.message
         );
         return false;
     }
 }
-
 
 module.exports = {
     estaPreparado,
