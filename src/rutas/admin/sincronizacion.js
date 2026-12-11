@@ -32,7 +32,7 @@ router.get("/conflictos", async (req, res) => {
                     resuelto,
                     resolucion
                 FROM sync_conflictos
-                WHERE resuelto = 0
+                WHERE resuelto = FALSE
                 ORDER BY detectado ASC
                 LIMIT 200
             `);
@@ -104,8 +104,8 @@ router.patch("/conflictos/:conflictoId/resolver", async (req, res) => {
 
             const actualizacion = await consultar(`
                 UPDATE sync_conflictos
-                SET resuelto = 1, resolucion = ?
-                WHERE conflicto_id = ? AND resuelto = 0
+                SET resuelto = TRUE, resolucion = ?
+                WHERE conflicto_id = ? AND resuelto = FALSE
             `, [resolucion, conflictoId]);
 
             if (actualizacion.rowCount !== 1) {
