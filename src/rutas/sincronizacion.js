@@ -448,7 +448,7 @@ router.post("/media/repair", async (req, res) => {
                     !fila ||
                     Number(fila.sync_version) !== 1 ||
                     fila.sync_deleted_at !== null ||
-                    ![true, 1].includes(fila.activo) ||
+                    ![true, 1, "1"].includes(fila.activo) ||
                     fila.tipo_multi !== "imagen" || fila.ficha_sync_id !== "d5ea190e-29cf-550e-8a85-9725a3d8291e"
                 ) {
                     throw new Error(`El registro remoto cambio o no esta activo: ${evento.sync_id}.`);
