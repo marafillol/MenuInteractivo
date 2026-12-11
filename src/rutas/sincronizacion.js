@@ -349,19 +349,42 @@ router.post("/media/repair", async (req, res) => {
                 ? JSON.parse(evento.payload_json)
                 : evento.payload_json;
 
-            if (
-                !payload ||
-                payload.archivo_cambiado !== true ||
-                payload.tipo_multi !== "imagen" ||
-                payload.storage_key !== `multimedia/imagen/${evento.sync_id}/v2.png` ||
-                String(payload.checksum_sha256 || "").toLowerCase() !== esperado.checksum ||
-                Number(payload.tamano_bytes) !== esperado.bytes ||
-                payload.mime_type !== "image/png" ||
-                payload.ficha_sync_id !== "d5ea190e-29cf-550e-8a85-9725a3d8291e"
-            ) {
-                throw new Error(`Manifiesto invalido para ${evento.sync_id}.`);
+            const fallas = [];
+
+            if (!payload) fallas.push("payload");
+            if (payload?.archivo_cambiado !== true) fallas.push("archivo_cambiado");
+            if (payload?.tipo_multi !== "imagen") fallas.push("tipo_multi");
+            if (payload?.storage_key !== `multimedia/imagen/${evento.sync_id}/v2.png`) {
+                fallas.push("storage_key");
+            }
+            if (String(payload?.checksum_sha256 || "").toLowerCase() !== esperado.checksum) {
+                fallas.push("checksum_sha256");
+            }
+            if (Number(payload?.tamano_bytes) !== esperado.bytes) {
+                fallas.push("tamano_bytes");
+            }
+            if (payload?.mime_type !== "image/png") fallas.push("mime_type");
+            if (payload?.ficha_sync_id !== "d5ea190e-29cf-550e-8a85-9725a3d8291e") {
+                fallas.push("ficha_sync_id");
             }
 
+            if (fallas.length) {
+                const tipos = payload && typeof payload === "object"
+                    ? Object.fromEntries([
+                        "archivo_cambiado",
+                        "tipo_multi",
+                        "storage_key",
+                        "checksum_sha256",
+                        "tamano_bytes",
+                        "mime_type",
+                        "ficha_sync_id"
+                    ].map(campo => [campo, typeof payload[campo]]))
+                    : { payload: typeof payload };
+
+                throw new Error(
+                    `Manifiesto invalido para ${evento.sync_id}. Campos: ${fallas.join(", ")}. Tipos: ${JSON.stringify(tipos)}`
+                );
+            }
             const archivo = await almacenamiento.descargarArchivoSincronizado(
                 payload.storage_key
             );
