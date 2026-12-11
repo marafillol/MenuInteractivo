@@ -282,6 +282,169 @@ router.get("/users/deletions", async (req, res) => {
     }
 });
 
+
+// Reparacion controlada de las tres imagenes historicas faltantes.
+// No registra dispositivos ni modifica cursores de sincronizacion.
+router.post("/media/repair", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({ error: "El servicio remoto no esta activo." });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({ error: "Credencial de sincronizacion invalida." });
+    }
+
+    if (!await estaPreparado(["multimedia", "sync_eventos", "sync_conflictos"])) {
+        return res.status(503).json({ error: "El esquema no esta preparado." });
+    }
+
+    const dispositivoAutorizado = "c3ea4ff7-24e1-4be1-bc70-e01b0ca6d667";
+
+    const permitidos = {
+        "7cec529a-4488-590b-9803-26ad4ccecadd": {
+            checksum: "e549d8dba165a3257a617fdb389e62522cc12c208c3ea2556ee7e20679b60f1d",
+            bytes: 875311
+        },
+        "bc1d5ac9-0b88-559a-ace1-7fba823419ed": {
+            checksum: "14db5629e17ee610e2c45c3539bb825b0761a5121637c2f6c4a59de405d90d7a",
+            bytes: 873716
+        },
+        "19437b25-11b1-5cc6-b7ce-f677420900af": {
+            checksum: "8be185f7f5eb2ae7aacf5bf095bccff39052137bdbad2691695e91236d8b0d92",
+            bytes: 704636
+        }
+    };
+
+    const eventos = req.body?.events;
+
+    if (!Array.isArray(eventos) || eventos.length !== 3) {
+        return res.status(400).json({ error: "Se requieren exactamente tres eventos." });
+    }
+
+    const ids = eventos.map(evento => String(evento?.sync_id || ""));
+    if (
+        new Set(ids).size !== 3 ||
+        !Object.keys(permitidos).every(id => ids.includes(id))
+    ) {
+        return res.status(400).json({ error: "Los registros no coinciden con la lista autorizada." });
+    }
+
+    try {
+        const almacenamiento = require("../config/almacenamientoSupabase");
+
+        const preparados = await Promise.all(eventos.map(async evento => {
+            if (
+                evento.entidad !== "multimedia" ||
+                evento.operacion !== "UPDATE" ||
+                evento.origen_device_id !== dispositivoAutorizado ||
+                !UUID_RE.test(String(evento.evento_id || "")) ||
+                Number(evento.version_base) !== 1 ||
+                Number(evento.version_resultado) !== 2
+            ) {
+                throw new Error("Sobre de reparacion no autorizado.");
+            }
+
+            const esperado = permitidos[evento.sync_id];
+            const payload = typeof evento.payload_json === "string"
+                ? JSON.parse(evento.payload_json)
+                : evento.payload_json;
+
+            if (
+                !payload ||
+                payload.archivo_cambiado !== true ||
+                payload.tipo_multi !== "imagen" ||
+                payload.storage_key !== `multimedia/imagen/${evento.sync_id}/v2.png` ||
+                String(payload.checksum_sha256 || "").toLowerCase() !== esperado.checksum ||
+                Number(payload.tamano_bytes) !== esperado.bytes ||
+                payload.mime_type !== "image/png" ||
+                payload.ficha_sync_id !== "d5ea190e-29cf-550e-8a85-9725a3d8291e"
+            ) {
+                throw new Error(`Manifiesto invalido para ${evento.sync_id}.`);
+            }
+
+            const archivo = await almacenamiento.descargarArchivoSincronizado(
+                payload.storage_key
+            );
+
+            const checksum = createHash("sha256").update(archivo).digest("hex");
+
+            if (
+                checksum !== esperado.checksum ||
+                archivo.length !== esperado.bytes
+            ) {
+                throw new Error(`El archivo remoto no supera la verificacion: ${evento.sync_id}.`);
+            }
+
+            return {
+                ...evento,
+                payload_json: {
+                    ...payload,
+                    ruta_archivo: almacenamiento.obtenerUrlPublica(payload.storage_key)
+                }
+            };
+        }));
+
+        const resultado = await db.withTransaction(async consultar => {
+            // Bloqueamos y comprobamos las tres filas antes de aplicar cualquier evento.
+            for (const evento of preparados) {
+                const actual = await consultar(
+                    `SELECT m.sync_id, m.sync_version, m.sync_deleted_at,
+                            m.activo, m.tipo_multi, f.sync_id AS ficha_sync_id
+                     FROM multimedia m
+                     JOIN ficha f ON f.id_ficha = m.id_ficha
+                     WHERE m.sync_id = ?
+                     FOR UPDATE OF m`,
+                    [evento.sync_id]
+                );
+
+                const fila = actual.rows[0];
+
+                if (
+                    !fila ||
+                    Number(fila.sync_version) !== 1 ||
+                    fila.sync_deleted_at !== null ||
+                    ![true, 1].includes(fila.activo) ||
+                    fila.tipo_multi !== "imagen" || fila.ficha_sync_id !== "d5ea190e-29cf-550e-8a85-9725a3d8291e"
+                ) {
+                    throw new Error(`El registro remoto cambio o no esta activo: ${evento.sync_id}.`);
+                }
+            }
+
+            const lote = await procesarLote(
+                consultar,
+                preparados,
+                { registrarRecepcion: true }
+            );
+
+            if (
+                lote.aplicados.length !== 3 ||
+                lote.rechazados.length !== 0
+            ) {
+                throw new Error(
+                    `Reparacion incompleta. Aplicados: ${lote.aplicados.length}; rechazados: ${lote.rechazados.length}.`
+                );
+            }
+
+            return {
+                aplicados: lote.aplicados,
+                cantidad: lote.aplicados.length
+            };
+        });
+
+        return res.json({
+            success: true,
+            ...resultado
+        });
+
+    } catch (error) {
+        console.error("[sync][media-repair]", error.message);
+
+        return res.status(422).json({
+            error: "La reparacion fue rechazada o revertida.",
+            detalle: error.message
+        });
+    }
+});
 router.post("/exchange", async (req, res) => {
     if (!esModoSupabase) {
         return res.status(404).json({ error: "El receptor de sincronización no está activo en este nodo." });
