@@ -139,15 +139,25 @@ async function estaPreparado(tablas) {
         const entidadesSolicitadas = new Set(tablas);
 
         for (const tabla of entidadesSolicitadas) {
-            if (!ENTIDADES.includes(tabla)) {
+            if (ENTIDADES.includes(tabla)) {
+                if (!await tieneColumnas(tabla, COLUMNAS_SINCRONIZACION)) {
+                    return false;
+                }
+
+                if (!await tieneIndiceUnicoSyncId(tabla)) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            const columnasAuxiliares = COLUMNAS_AUXILIARES[tabla];
+
+            if (!columnasAuxiliares) {
                 return false;
             }
 
-            if (!await tieneColumnas(tabla, COLUMNAS_SINCRONIZACION)) {
-                return false;
-            }
-
-            if (!await tieneIndiceUnicoSyncId(tabla)) {
+            if (!await tieneColumnas(tabla, columnasAuxiliares)) {
                 return false;
             }
         }
