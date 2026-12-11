@@ -455,9 +455,6 @@ router.post("/media/repair", async (req, res) => {
                 }
             }
 
-            throw new Error("[MEDIA-REPAIR] Diagnostico solamente: rollback intencional.");
-
-
 
             const lote = await procesarLote(
                 consultar,
