@@ -506,6 +506,7 @@ async function aplicarEvento(consultar, evento, { registrarRecepcion = true } = 
 }
 
 
+
 async function guardarEventoRecibido(consultar, evento) {
     const payload = parsearPayloadEstricto(
         evento.payload_json ?? evento.payload
@@ -537,12 +538,12 @@ async function guardarEventoRecibido(consultar, evento) {
         true
     ]);
 
-    // El evento no existía: quedó registrado.
+    // Evento nuevo: queda registrado dentro de la transacción.
     if (resultado.rowCount > 0) {
         return true;
     }
 
-    // El evento ya existía: recuperamos su contenido original.
+    // El evento ya existe: verificamos que sea exactamente el mismo.
     const existenteResultado = await consultar(`
         SELECT
             origen_device_id,
@@ -551,7 +552,8 @@ async function guardarEventoRecibido(consultar, evento) {
             sync_id,
             version_base,
             version_resultado,
-            payload_json
+            payload_json,
+            aplicado
         FROM sync_eventos
         WHERE evento_id = ?
     `, [evento.evento_id]);
@@ -567,19 +569,14 @@ async function guardarEventoRecibido(consultar, evento) {
     const mismoContenido =
         String(existente.origen_device_id).toLowerCase() ===
             String(evento.origen_device_id).toLowerCase() &&
-
         existente.entidad === evento.entidad &&
         existente.operacion === evento.operacion &&
-
         String(existente.sync_id).toLowerCase() ===
             String(evento.sync_id).toLowerCase() &&
-
         Number(existente.version_base ?? 0) ===
             Number(evento.version_base ?? 0) &&
-
         Number(existente.version_resultado) ===
             Number(evento.version_resultado) &&
-
         payloadsIguales(
             existente.payload_json,
             payload
@@ -591,9 +588,65 @@ async function guardarEventoRecibido(consultar, evento) {
         );
     }
 
-    // Es exactamente el mismo evento: duplicado legítimo.
+    // Ya estaba confirmado anteriormente.
+    if (existente.aplicado === true || Number(existente.aplicado) === 1) {
+        return false;
+    }
+
+    // No alcanza con que el evento exista: comprobamos que su resultado
+    // esté reflejado en la entidad antes de marcarlo como aplicado.
+    const definicion = ENTIDADES[evento.entidad];
+
+    if (!definicion) {
+        throw new Error("Entidad no habilitada para verificar el duplicado.");
+    }
+
+    const estadoResultado = await consultar(
+        `SELECT sync_version, sync_deleted_at
+         FROM ${definicion.tabla}
+         WHERE sync_id = ?`,
+        [evento.sync_id]
+    );
+
+    const actual = estadoResultado.rows[0];
+
+    if (!actual) {
+        throw new Error(
+            "El evento duplicado existe, pero la entidad todavía no está registrada."
+        );
+    }
+
+    const versionActual = Number(actual.sync_version ?? 1);
+    const versionEvento = Number(evento.version_resultado);
+    const eliminado = actual.sync_deleted_at !== null &&
+        actual.sync_deleted_at !== undefined;
+
+    const resultadoReflejado =
+        versionActual === versionEvento &&
+        (
+            evento.operacion === "DELETE"
+                ? eliminado
+                : !eliminado
+        );
+
+    if (!resultadoReflejado) {
+        throw new Error(
+            "El evento duplicado todavía no está reflejado en la versión actual de la entidad."
+        );
+    }
+
+    // Solo confirmamos el duplicado cuando la versión exacta del evento
+    // y su estado de eliminación coinciden con la entidad actual.
+    await consultar(`
+        UPDATE sync_eventos
+        SET aplicado = TRUE
+        WHERE evento_id = ?
+          AND aplicado = FALSE
+    `, [evento.evento_id]);
+
     return false;
 }
+
 
 
 async function procesarLote(consultar, eventos, opciones) {

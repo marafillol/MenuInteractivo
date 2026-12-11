@@ -14,7 +14,7 @@ const fs = require("fs");
 const db = require("./database");
 const { esModoLocal, modoServidor } = require("./config/modoServidor");
 const { obtenerRutaImagenes } = require("./config/rutasDatos");
-
+const sincronizacionAdminRoutes = require("./rutas/admin/sincronizacion");
 const app = express();
 
 // =======================================================
@@ -66,7 +66,7 @@ app.use("/imagenes", express.static(obtenerRutaImagenes()));
 // Recursos incluidos con el proyecto para funcionar sin CDN.
 app.use("/proveedores/lucide", express.static(path.join(__dirname, "../node_modules/lucide/dist/umd")));
 app.use("/proveedores/cropperjs", express.static(path.join(__dirname, "../node_modules/cropperjs/dist")));
-
+app.use("/api/admin/sincronizacion", sincronizacionAdminRoutes);
 // RECURSOS PÚBLICOS
 app.use(
     express.static(

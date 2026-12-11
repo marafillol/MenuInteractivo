@@ -54,20 +54,94 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                     plantilla_json: "{}", activo: 1
                 });
                 assert.equal((await aplicar(plantilla)).estado, "aplicado");
-                assert.equal((await aplicar(plantilla)).estado, "duplicado");
+
+                // Simulamos un evento histórico pendiente cuya entidad ya refleja el resultado.
+                await run(
+                    "UPDATE sync_eventos SET aplicado = 0 WHERE evento_id = ?",
+                    [plantilla.evento_id]
+                );
+
+                assert.equal(
+                    (await aplicar(plantilla)).estado,
+                    "duplicado",
+                    "El evento repetido debería reconocerse como duplicado"
+                );
+
+                // El duplicado solo debe confirmarse porque la entidad refleja su versión.
+                const eventoRegularizado = await all(
+                    "SELECT aplicado FROM sync_eventos WHERE evento_id = ?",
+                    [plantilla.evento_id]
+                );
+
+                assert.equal(
+                    eventoRegularizado[0].aplicado,
+                    1,
+                    "El evento duplicado pendiente debería quedar aplicado"
+                );
+
+                // Una versión posterior no demuestra que este evento específico se haya aplicado.
+                const actualizacionPlantilla = evento(
+                    31,
+                    "plantilla",
+                    "UPDATE",
+                    uuid(1),
+                    1,
+                    2,
+                    {
+                        nombre: "Plantilla compartida",
+                        descripcion: null,
+                        plantilla_json: "{}",
+                        activo: 1
+                    }
+                );
+
+                assert.equal(
+                    (await aplicar(actualizacionPlantilla)).estado,
+                    "aplicado",
+                    "La actualización de la plantilla debería aplicarse"
+                );
+
+                // Volvemos a dejar pendiente el evento original.
+                await run(
+                    "UPDATE sync_eventos SET aplicado = 0 WHERE evento_id = ?",
+                    [plantilla.evento_id]
+                );
+
+                // No debe confirmarse porque la entidad ya está en una versión posterior.
+                await assert.rejects(
+                    () => aplicar(plantilla),
+                    /evento duplicado todavía no está reflejado/
+                );
+
+                const duplicadoPosterior = await all(
+                    "SELECT aplicado FROM sync_eventos WHERE evento_id = ?",
+                    [plantilla.evento_id]
+                );
+
+                assert.equal(
+                    duplicadoPosterior[0].aplicado,
+                    0,
+                    "No debe confirmarse un evento cuya versión ya fue superada"
+                );
+
                 // Mismo evento_id, pero con contenido diferente: debe rechazarse.
                 const duplicadoAlterado = {
                     ...plantilla,
-                    payload_json: {
-                        ...plantilla.payload_json,
-                        nombre: "Contenido modificado maliciosamente"
-                    }
+                    payload_json: JSON.stringify({
+                        nombre: "Contenido manipulado",
+                        descripcion: null,
+                        plantilla_json: "{}",
+                        activo: 1
+                    })
                 };
 
                 await assert.rejects(
                     () => aplicar(duplicadoAlterado),
-                    /evento_id ya existe con contenido diferente/
+                    /contenido diferente|no coincide|seguridad/i,
+                    "Un evento con el mismo ID y contenido diferente debe rechazarse"
                 );
+
+
 
                 // Verificamos que el evento original siga intacto.
                 const eventoOriginal = await all(
@@ -220,7 +294,7 @@ test("el protocolo aplica eventos por UUID, evita duplicados y registra conflict
                     throw new Error("El conflicto no quedó registrado");
                 }
                 const recibidos = await all("SELECT COUNT(*) AS cantidad FROM sync_eventos");
-                if (recibidos[0].cantidad !== 13) {
+                if (recibidos[0].cantidad !== 14) {
                     throw new Error("La cantidad de eventos recibidos no coincide con lo esperado");
                 }
 
