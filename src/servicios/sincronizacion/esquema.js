@@ -188,7 +188,11 @@ async function estaPreparado(tablas) {
         }
 
         return true;
-    } catch {
+    } catch (error) {
+        console.error(
+            "[SYNC][ESQUEMA] Error al verificar preparación:",
+            error.message
+        );
         return false;
     }
 }
