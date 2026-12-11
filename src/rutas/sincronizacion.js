@@ -422,6 +422,28 @@ router.post("/media/repair", async (req, res) => {
 
                 const fila = actual.rows[0];
 
+                console.warn(
+                    "[MEDIA-REPAIR][DIAGNOSTICO]",
+                    JSON.stringify({
+                        sync_id: evento.sync_id,
+                        fila_encontrada: Boolean(fila),
+                        campos: Object.fromEntries([
+                            "sync_version",
+                            "sync_deleted_at",
+                            "activo",
+                            "tipo_multi",
+                            "ficha_sync_id"
+                        ].map(campo => [
+                            campo,
+                            {
+                                valor: fila?.[campo] ?? null,
+                                tipo: typeof fila?.[campo],
+                                esNull: fila?.[campo] === null
+                            }
+                        ]))
+                    })
+                );
+
                 if (
                     !fila ||
                     Number(fila.sync_version) !== 1 ||
