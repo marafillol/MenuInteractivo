@@ -1,5 +1,5 @@
 const { randomUUID, timingSafeEqual } = require("node:crypto");
-
+const { esModoSupabase } = require("../../config/modoServidor");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const CLAVES_CONFIGURACION_SINCRONIZABLES = new Set([
@@ -511,6 +511,12 @@ async function guardarEventoRecibido(consultar, evento) {
     const payload = parsearPayloadEstricto(
         evento.payload_json ?? evento.payload
     );
+
+    if (esModoSupabase) {
+        await consultar(
+            "SELECT pg_advisory_xact_lock(741852, 963)"
+        );
+    }
 
     const resultado = await consultar(`
         INSERT INTO sync_eventos (

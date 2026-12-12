@@ -13,7 +13,10 @@ const path = require("path");
 const fs = require("fs");
 const db = require("./database");
 const { esModoLocal, modoServidor } = require("./config/modoServidor");
-const { obtenerRutaImagenes } = require("./config/rutasDatos");
+const {
+    obtenerRutaImagenes,
+    obtenerRutaDatos
+} = require("./config/rutasDatos");
 const sincronizacionAdminRoutes = require("./rutas/admin/sincronizacion");
 const app = express();
 
@@ -29,26 +32,11 @@ app.use(express.json({ limit: '2mb' }));
 // =======================================================
 // CONFIGURACIÓN DE CARPETAS
 // =======================================================
+const carpetaUploads = obtenerRutaDatos("public", "uploads");
 
-const carpetaUploads = path.join(__dirname,"../public/uploads");
-
-if(!fs.existsSync(carpetaUploads)){
-
-    fs.mkdirSync(
-        carpetaUploads,
-        {recursive:true}
-    );
-
+if (!fs.existsSync(carpetaUploads)) {
+    fs.mkdirSync(carpetaUploads, { recursive: true });
 }
-
-
-// =======================================================
-// ARCHIVOS ESTÁTICOS
-// =======================================================
-
-// =======================================================
-// FRONTEND ADMINISTRATIVO
-// =======================================================
 
 // Archivos públicos del login
 
@@ -319,26 +307,27 @@ app.get("/api/estado-admin",(req,res)=>{
 
 
 // =======================================================
-// INICIO DEL SERVIDOR
+// CICLO DE VIDA DEL SERVIDOR
 // =======================================================
 
+async function iniciarServidor({
+    puerto = process.env.PORT || 3000,
+    host = "0.0.0.0"
+} = {}) {
+    let servidor = null;
+    let cierrePendiente = null;
 
-const PORT = process.env.PORT || 3000;
-
-
-async function iniciarServidor() {
-    const db = require("./database");
+    const cachePublica = require("./servicios/cachePublica");
+    let clienteSync = null;
 
     try {
+        // Preparar la base de datos antes de aceptar peticiones.
         if (typeof db.preparar === "function") {
             await db.preparar();
-
-            console.log(
-                "Conexión inicial con la base de datos preparada"
-            );
+            console.log("Conexión inicial con la base de datos preparada");
         }
-        // Preparar el esquema de sincronización únicamente
-        // cuando se trate de una instalación SQLite nueva.
+
+        // Inicializar esquema únicamente en instalaciones SQLite nuevas.
         if (esModoLocal) {
             const { inicializarEsquemaNuevo } = require(
                 "./servicios/sincronizacion/inicializarEsquemaNuevo"
@@ -347,16 +336,27 @@ async function iniciarServidor() {
             await inicializarEsquemaNuevo();
         }
 
-        // La caché pública se utiliza en ambos modos.
-        // Preparar los datos antes de aceptar peticiones.
-        const cachePublica = require("./servicios/cachePublica");
+        if (esModoLocal) {
+            clienteSync = require("./servicios/sincronizacion/cliente");
 
+            const resultadoBootstrap = await clienteSync.completarBootstrapInicial();
+
+            if (resultadoBootstrap.estado === "completado") {
+                console.log("[bootstrap] Instalación inicial completada:", resultadoBootstrap);
+            } else if (resultadoBootstrap.estado !== "no_necesario") {
+                console.log("[bootstrap] Instalación pendiente:", resultadoBootstrap.estado);
+            }
+        }
+
+        // Preparar los datos públicos.
         await cachePublica.actualizarCachePublica();
 
-        // Iniciar la sincronización automática únicamente en modo local.
+        // Iniciar sincronización automática en modo local.
         if (esModoLocal) {
-            const clienteSync = require("./servicios/sincronizacion/cliente");
-            const sincronizacionIniciada = clienteSync.iniciarSincronizacionAutomatica();
+            clienteSync = require("./servicios/sincronizacion/cliente");
+
+            const sincronizacionIniciada =
+                clienteSync.iniciarSincronizacionAutomatica();
 
             if (sincronizacionIniciada) {
                 console.log("Sincronización automática iniciada.");
@@ -367,23 +367,126 @@ async function iniciarServidor() {
             }
         }
 
-        // Renovar los datos en segundo plano.
+        // Actualización periódica de la caché.
         cachePublica.iniciarActualizacionPeriodica();
 
+        // Iniciar Express y esperar a que esté escuchando.
+        servidor = await new Promise((resolve, reject) => {
+            const instancia = app.listen(puerto, host);
+
+            instancia.once("error", reject);
+            instancia.once("listening", () => resolve(instancia));
+        });
+
+        const direccion = servidor.address();
+        const puertoReal = typeof direccion === "object"
+            ? direccion.port
+            : puerto;
+
+        console.log(`Servidor iniciado en http://${host}:${puertoReal}`);
+
+        return {
+            app,
+            servidor,
+            puerto: puertoReal,
+            url: `http://127.0.0.1:${puertoReal}`,
+
+            cerrar: () => {
+                if (cierrePendiente) return cierrePendiente;
+
+                cierrePendiente = (async () => {
+                    // Detener tareas periódicas.
+                    if (clienteSync) {
+                        clienteSync.detenerSincronizacionAutomatica();
+                    }
+
+                    cachePublica.detenerActualizacionPeriodica();
+
+                    // Dejar de aceptar conexiones y esperar las activas.
+                    if (servidor.listening) {
+                        await new Promise((resolve, reject) => {
+                            servidor.close(error => {
+                                if (error) return reject(error);
+                                resolve();
+                            });
+                        });
+                    }
+
+                    // Cerrar la conexión de base de datos cuando corresponda.
+                    if (typeof db.cerrar === "function") {
+                        await db.cerrar();
+                    }
+
+                    console.log("Servidor cerrado correctamente.");
+                })();
+
+                return cierrePendiente;
+            }
+        };
+
     } catch (error) {
-        console.error(
-            "No se pudo preparar la caché pública:",
-            error.code || error.message
-        );
+        if (clienteSync) {
+            clienteSync.detenerSincronizacionAutomatica();
+        }
 
-        // No iniciar con la caché vacía: evita respuestas públicas incompletas.
-        process.exitCode = 1;
-        return;
+        cachePublica.detenerActualizacionPeriodica();
+
+        if (servidor?.listening) {
+            await new Promise(resolve => servidor.close(() => resolve()));
+        }
+
+        if (typeof db.cerrar === "function") {
+            await db.cerrar().catch(() => {});
+        }
+
+        throw error;
     }
-
-    app.listen(PORT, "0.0.0.0", () => {
-        console.log(`Servidor iniciado en puerto ${PORT}`);
-    });
 }
 
-iniciarServidor();
+// =======================================================
+// INICIO TRADICIONAL: npm start
+// =======================================================
+
+if (require.main === module) {
+    let instanciaServidor = null;
+
+    const cerrarServidor = async () => {
+        if (!instanciaServidor) return;
+
+        try {
+            await instanciaServidor.cerrar();
+            instanciaServidor = null;
+        } catch (error) {
+            console.error("Error al cerrar el servidor:", error.message);
+            process.exitCode = 1;
+        }
+    };
+
+    process.once("SIGINT", async () => {
+        await cerrarServidor();
+        process.exit();
+    });
+
+    process.once("SIGTERM", async () => {
+        await cerrarServidor();
+        process.exit();
+    });
+
+    iniciarServidor()
+        .then(instancia => {
+            instanciaServidor = instancia;
+        })
+        .catch(error => {
+            console.error(
+                "No se pudo iniciar el servidor:",
+                error.code || error.message
+            );
+
+            process.exitCode = 1;
+        });
+}
+
+module.exports = {
+    app,
+    iniciarServidor
+};

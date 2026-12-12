@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>MenuInteractivo</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #041018;
+        }
+
+        .aplicacion {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+
+        .barra-superior {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 58px;
+            padding: 8px 18px;
+            background: #071923;
+            border-bottom: 1px solid #29404c;
+        }
+
+        .marca {
+            color: #eee9dc;
+            font-size: 15px;
+            font-weight: 700;
+            margin-right: 18px;
+            white-space: nowrap;
+        }
+
+        .pestanas {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 100%;
+        }
+
+        .pestana {
+            border: 1px solid transparent;
+            border-radius: 7px;
+            padding: 10px 18px;
+            background: transparent;
+            color: #c4d0d5;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .pestana:hover {
+            background: #142d3a;
+            color: #ffffff;
+        }
+
+        .pestana.activa {
+            background: #163a61;
+            border-color: #dbb060;
+            color: #ffffff;
+        }
+
+        .contenedor-vistas {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            background: #041018;
+        }
+
+        .vista {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+            background: #ffffff;
+        }
+
+        .vista[hidden] {
+            display: none;
+        }
+
+        @media (max-width: 600px) {
+            .barra-superior {
+                padding: 8px;
+                gap: 6px;
+            }
+
+            .marca {
+                margin-right: 4px;
+                font-size: 12px;
+            }
+
+            .pestana {
+                padding: 9px 10px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="aplicacion">
+
+        <header class="barra-superior">
+
+            <div class="marca">
+                MenuInteractivo
+            </div>
+
+            <nav class="pestanas" aria-label="Secciones">
+
+                <button
+                    type="button"
+                    class="pestana activa"
+                    data-vista="administracion"
+                    aria-selected="true"
+                >
+                    Administración
+                </button>
+
+                <button
+                    type="button"
+                    class="pestana"
+                    data-vista="visita"
+                    aria-selected="false"
+                >
+                    Menú de visita
+                </button>
+
+            </nav>
+
+        </header>
+
+        <section class="contenedor-vistas">
+
+            <iframe
+                id="vistaAdministracion"
+                class="vista"
+                title="Panel administrativo"
+            ></iframe>
+
+            <iframe
+                id="vistaVisita"
+                class="vista"
+                title="Menú público de visita"
+                hidden
+            ></iframe>
+
+        </section>
+
+    </main>
+
+    <script>
+        const parametros = new URLSearchParams(
+            window.location.search
+        );
+
+        const urlAdministracion = parametros.get("admin");
+        const urlVisita = parametros.get("visita");
+
+        const vistaAdministracion = document.getElementById(
+            "vistaAdministracion"
+        );
+
+        const vistaVisita = document.getElementById(
+            "vistaVisita"
+        );
+
+        const botones = document.querySelectorAll("[data-vista]");
+
+        if (!urlAdministracion || !urlVisita) {
+            document.body.innerHTML =
+                "<p style='color:white;padding:30px'>" +
+                "No se pudieron cargar las interfaces." +
+                "</p>";
+
+            throw new Error("Faltan las direcciones de las interfaces.");
+        }
+
+        // Ambas páginas usan el mismo origen local.
+        // El almacenamiento de sesión del administrador
+        // se conserva al cambiar entre pestañas.
+
+        vistaAdministracion.src = urlAdministracion;
+        vistaVisita.src = urlVisita;
+
+        function cambiarVista(nombre) {
+            const mostrarAdministracion =
+                nombre === "administracion";
+
+            vistaAdministracion.hidden = !mostrarAdministracion;
+            vistaVisita.hidden = mostrarAdministracion;
+
+            botones.forEach((boton) => {
+                const activo = boton.dataset.vista === nombre;
+
+                boton.classList.toggle("activa", activo);
+                boton.setAttribute(
+                    "aria-selected",
+                    String(activo)
+                );
+            });
+        }
+
+        botones.forEach((boton) => {
+            boton.addEventListener("click", () => {
+                cambiarVista(boton.dataset.vista);
+            });
+        });
+    </script>
+
+</body>
+</html>

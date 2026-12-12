@@ -50,6 +50,12 @@ async function inicializarEsquemaNuevo() {
             };
         }
 
+        // El contenido remoto todavía debe descargarse e importarse.
+        await consultar(`
+            INSERT OR IGNORE INTO sync_instalacion_estado (clave, valor)
+            VALUES ('bootstrap_contenido', 'pendiente')
+        `);
+
         const marca = await consultar(`
             SELECT valor
             FROM sync_instalacion_estado

@@ -139,8 +139,13 @@ function obtenerDatosPublicos(tipo) {
     return datos[tipo];
 }
 
+
+let temporizadorActualizacion = null;
+
 function iniciarActualizacionPeriodica() {
-    const temporizador = setInterval(() => {
+    if (temporizadorActualizacion) return;
+
+    temporizadorActualizacion = setInterval(() => {
         actualizarCachePublica().catch(error => {
             console.error(
                 "[CACHE PUBLICA] Falló la actualización:",
@@ -149,14 +154,22 @@ function iniciarActualizacionPeriodica() {
         });
     }, INTERVALO_ACTUALIZACION);
 
-    // El temporizador no debe impedir que Node cierre el proceso.
-    if (typeof temporizador.unref === "function") {
-        temporizador.unref();
+    if (typeof temporizadorActualizacion.unref === "function") {
+        temporizadorActualizacion.unref();
     }
 }
+
+function detenerActualizacionPeriodica() {
+    if (temporizadorActualizacion) {
+        clearInterval(temporizadorActualizacion);
+        temporizadorActualizacion = null;
+    }
+}
+
 
 module.exports = {
     actualizarCachePublica,
     obtenerDatosPublicos,
-    iniciarActualizacionPeriodica
+    iniciarActualizacionPeriodica,
+    detenerActualizacionPeriodica
 };

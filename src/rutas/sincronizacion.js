@@ -491,6 +491,194 @@ router.post("/media/repair", async (req, res) => {
         });
     }
 });
+
+
+
+router.post("/bootstrap", async (req, res) => {
+    if (!esModoSupabase) {
+        return res.status(404).json({ error: "El servicio remoto no está activo." });
+    }
+
+    if (!credencialValida(req)) {
+        return res.status(401).json({ error: "Credencial de sincronización inválida." });
+    }
+
+    const entidades = Object.keys(ENTIDADES);
+
+    if (!await estaPreparado([...entidades, "sync_eventos"])) {
+        return res.status(503).json({ error: "El esquema de sincronización no está preparado." });
+    }
+
+    const clavesConfiguracion = [
+        "apariencia_general_personalizada",
+        "apariencia_explorador_personalizada",
+        "textos_generales",
+        "estilo_visitante"
+    ];
+
+    try {
+        const snapshot = await db.withTransaction(async consultar => {
+            // Barrera compartida con los escritores de sync_eventos.
+            // Garantiza que el snapshot y su cursor representen el mismo corte.
+            await consultar(
+                "SELECT pg_advisory_xact_lock(741852, 963)"
+            );
+
+            const plantilla = await consultar(`
+                SELECT sync_id, sync_version, sync_deleted_at,
+                       nombre, descripcion, plantilla_json, activo,
+                       creado, actualizado
+                FROM plantilla
+                ORDER BY sync_id
+            `);
+
+            const menu = await consultar(`
+                SELECT m.sync_id, m.sync_version, m.sync_deleted_at,
+                       p.sync_id AS plantilla_sync_id,
+                       m.nombre, m.descripcion, m.imagen, m.visible,
+                       m.creado, m.actualizado, m.apariencia_explorador_json
+                FROM menu m
+                LEFT JOIN plantilla p ON p.id_plantilla = m.id_plantilla
+                ORDER BY m.sync_id
+            `);
+
+            const etiqueta = await consultar(`
+                SELECT sync_id, sync_version, sync_deleted_at,
+                       nombre, descripcion, activo
+                FROM etiqueta
+                ORDER BY sync_id
+            `);
+
+            const ficha = await consultar(`
+                SELECT f.sync_id, f.sync_version, f.sync_deleted_at,
+                       m.sync_id AS menu_sync_id,
+                       f.titulo, f.resumen, f.texto, f.imagen,
+                       f.datos_json, f.visible, f.creado, f.actualizado
+                FROM ficha f
+                LEFT JOIN menu m ON m.id_menu = f.id_menu
+                ORDER BY f.sync_id
+            `);
+
+            const fichaEtiqueta = await consultar(`
+                SELECT fe.sync_id, fe.sync_version, fe.sync_deleted_at,
+                       f.sync_id AS ficha_sync_id,
+                       e.sync_id AS etiqueta_sync_id,
+                       fe.creado
+                FROM ficha_etiqueta fe
+                LEFT JOIN ficha f ON f.id_ficha = fe.id_ficha
+                LEFT JOIN etiqueta e ON e.id_etiqueta = fe.id_etiqueta
+                ORDER BY fe.sync_id
+            `);
+
+            const relacionFicha = await consultar(`
+                SELECT r.sync_id, r.sync_version, r.sync_deleted_at,
+                       fo.sync_id AS ficha_origen_sync_id,
+                       fd.sync_id AS ficha_destino_sync_id,
+                       r.tipo_relacion
+                FROM relacion_ficha r
+                LEFT JOIN ficha fo ON fo.id_ficha = r.id_ficha_origen
+                LEFT JOIN ficha fd ON fd.id_ficha = r.id_ficha_destino
+                ORDER BY r.sync_id
+            `);
+
+            const multimedia = await consultar(`
+                SELECT mm.sync_id, mm.sync_version, mm.sync_deleted_at,
+                       f.sync_id AS ficha_sync_id,
+                       mm.descripcion, mm.ruta_archivo, mm.tipo_multi,
+                       mm.miniatura, mm.activo, mm.creado, mm.actualizado,
+                       mm.checksum_sha256, mm.mime_type, mm.tamano_bytes,
+                       mm.storage_key, mm.sync_previous_path
+                FROM multimedia mm
+                LEFT JOIN ficha f ON f.id_ficha = mm.id_ficha
+                ORDER BY mm.sync_id
+            `);
+
+            const configuracion = await consultar(`
+                SELECT clave, valor, actualizado,
+                       sync_id, sync_version, sync_deleted_at
+                FROM configuracion
+                WHERE clave IN (?, ?, ?, ?)
+                ORDER BY clave
+            `, clavesConfiguracion);
+
+            const colecciones = {
+                plantilla: plantilla.rows,
+                menu: menu.rows,
+                etiqueta: etiqueta.rows,
+                ficha: ficha.rows,
+                ficha_etiqueta: fichaEtiqueta.rows,
+                relacion_ficha: relacionFicha.rows,
+                multimedia: multimedia.rows,
+                configuracion: configuracion.rows
+            };
+
+            // Todas las filas deben tener identidad sincronizable.
+            for (const [entidad, filas] of Object.entries(colecciones)) {
+                if (filas.some(fila => !fila.sync_id)) {
+                    throw new Error(`Hay registros sin sync_id en ${entidad}.`);
+                }
+            }
+
+            // Los manifiestos de imágenes de plantilla y configuración
+            // solo existen en el payload de los eventos que cambiaron la imagen.
+            // Recuperamos el evento más reciente que contenga un manifiesto.
+            const resultadoManifiestos = await consultar(`
+                SELECT DISTINCT ON (entidad, sync_id)
+                    entidad,
+                    sync_id,
+                    version_resultado,
+                    payload_json
+                FROM sync_eventos
+                WHERE entidad IN ('plantilla', 'configuracion')
+                  AND payload_json::jsonb ? 'storage_key'
+                  AND payload_json::jsonb ? 'checksum_sha256'
+                  AND payload_json::jsonb ? 'mime_type'
+                ORDER BY entidad, sync_id, id_evento DESC
+            `);
+
+            const manifiestos = resultadoManifiestos.rows.map(fila => ({
+                entidad: fila.entidad,
+                sync_id: fila.sync_id,
+                version_resultado: fila.version_resultado,
+                payload_json: fila.payload_json
+            }));
+
+            // El cursor se captura bajo la misma barrera transaccional.
+            const resultadoCursor = await consultar(`
+                SELECT COALESCE(MAX(id_evento), 0)::text AS cursor
+                FROM sync_eventos
+            `);
+
+            const cursor = Number(resultadoCursor.rows[0]?.cursor ?? 0);
+
+            if (!Number.isSafeInteger(cursor) || cursor < 0) {
+                throw new Error("El cursor remoto no es válido.");
+            }
+
+            return {
+                version: 1,
+                cursor,
+                entidades: colecciones,
+                manifiestos
+            };
+        });
+
+        return res.json(snapshot);
+
+    } catch (error) {
+        console.error(
+            "[sync][bootstrap] Falló la captura del snapshot:",
+            error?.message || error
+        );
+
+        return res.status(503).json({
+            error: "No se pudo generar el snapshot inicial."
+        });
+    }
+});
+
+
+
 router.post("/exchange", async (req, res) => {
     if (!esModoSupabase) {
         return res.status(404).json({ error: "El receptor de sincronización no está activo en este nodo." });

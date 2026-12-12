@@ -2,14 +2,18 @@
   "name": "codigo_malvinas",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "electron/main.js",
   "scripts": {
     "start": "node src/app.js",
     "test": "node --test test/controladorFichasPublicas.test.js test/databasePostgres.test.js test/databaseSqlCompat.test.js test/interpretarJson.test.js test/interpretarDatosJson.test.js test/relacionFichaModelo.test.js test/operacionesEscrituraModelos.test.js test/controladorMultimediaErrores.test.js test/almacenamientoSupabase.test.js test/autenticarSupabase.test.js test/migracionSupabaseAuth.test.js test/controladorUsuariosSupabase.test.js test/controladoresImagenesSupabase.test.js test/respaldo.test.js test/plantillasFrontend.test.js test/menusModelo.test.js test/menusControlador.test.js test/menusRutas.test.js test/menusFrontend.test.js test/autenticacionLocal.test.js test/indiceVisita.test.js test/databaseSQLite.test.js test/sincronizacionOutbox.test.js test/sincronizacionDispositivo.test.js test/sincronizacionDispositivoSQLite.test.js test/manifiestoReconciliacion.test.js test/sincronizacionFichaOutboxSQLite.test.js test/sincronizacionMenuOutboxSQLite.test.js test/sincronizacionPlantillaOutboxSQLite.test.js test/sincronizacionEtiquetaOutboxSQLite.test.js test/sincronizacionFichaEtiquetaOutboxSQLite.test.js test/sincronizacionMultimediaOutboxSQLite.test.js test/sincronizacionProtocoloSQLite.test.js test/sincronizacionClienteSQLite.test.js test/aplicarManifiestoReconciliacion.test.js test/sincronizacionRelacionFichaOutboxSQLite.test.js",
     "sync:preparar": "node scripts/preparar-esquema-sincronizacion.js",
     "generar-secreto-local": "node scripts/generar-secreto-local.js",
     "crear-admin-local": "node scripts/crear-admin-local.js",
-    "importar-supabase-a-local": "node scripts/importar-supabase-a-local.js"
+    "importar-supabase-a-local": "node scripts/importar-supabase-a-local.js",
+    "desktop": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --dir",
+    "postinstall": "electron-builder install-app-deps"
   },
   "keywords": [],
   "author": "",
@@ -26,5 +30,70 @@
     "multer": "^2.2.0",
     "pg": "^8.23.0",
     "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+
+  "build": {
+    "appId": "ar.unrn.menuinteractivo",
+    "productName": "MenuInteractivo",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!.env",
+      "!.env.*",
+      "!.git/**",
+      "!.github/**",
+      "!.idea/**",
+      "!.gitignore",
+      "!database/**",
+      "!backups-local/**",
+      "!imagenes/**",
+      "!test/**",
+      "!docs/**",
+      "!scripts/**",
+      "!plantillas/**",
+      "!*.tmp.js",
+      "!exportar-supabase-temporal.js",
+      "!filasprueba.js",
+      "!probar-postgres-tiempo.js",
+      "!probar-postgres.js",
+      "!respaldo-museo-temporal.js",
+      "!revisar-indices-usuario.js",
+      "!verificar-postgres-temporal.js",
+      "!verificar-respaldo-temporal.js",
+      "!museo-malvinas-firebase-adminsdk-*.json",
+      "!*.db",
+      "!*.db-shm",
+      "!*.db-wal",
+      "!*.bak",
+      "!iniciar-servidor-local.cmd",
+      "!README.md",
+      "!src/firebase/**"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MenuInteractivo"
+    }
   }
+
 }

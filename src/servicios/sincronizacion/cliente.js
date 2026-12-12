@@ -52,6 +52,679 @@ async function leerCursor() {
     return cursor;
 }
 
+const CLAVES_CONFIGURACION_BOOTSTRAP = new Set([
+    "apariencia_general_personalizada",
+    "apariencia_explorador_personalizada",
+    "textos_generales",
+    "estilo_visitante"
+]);
+
+const ORDEN_BOOTSTRAP = [
+    "plantilla",
+    "menu",
+    "etiqueta",
+    "ficha",
+    "ficha_etiqueta",
+    "relacion_ficha",
+    "multimedia",
+    "configuracion"
+];
+
+function obtenerUrlBootstrap() {
+    const url = obtenerUrlIntercambio();
+    return url ? url.replace(/\/exchange\/?$/i, "/bootstrap") : null;
+}
+
+async function bootstrapPendiente() {
+    const tablas = await all(`
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name = 'sync_instalacion_estado'
+    `);
+
+    // Las instalaciones anteriores no tienen este marcador:
+    // no se bloquea su sincronización.
+    if (!tablas.length) return false;
+
+    const filas = await all(`
+        SELECT valor
+        FROM sync_instalacion_estado
+        WHERE clave = 'bootstrap_contenido'
+    `);
+
+    return filas[0]?.valor === "pendiente";
+}
+
+function validarSnapshotBootstrap(snapshot) {
+    if (
+        !snapshot ||
+        snapshot.version !== 1 ||
+        !Number.isSafeInteger(Number(snapshot.cursor)) ||
+        Number(snapshot.cursor) < 0 ||
+        !snapshot.entidades ||
+        typeof snapshot.entidades !== "object" ||
+        Array.isArray(snapshot.entidades) ||
+        !Array.isArray(snapshot.manifiestos)
+    ) {
+        throw new Error("El snapshot inicial recibido no tiene un formato válido.");
+    }
+
+    for (const entidad of ORDEN_BOOTSTRAP) {
+        const filas = snapshot.entidades[entidad];
+
+        if (!Array.isArray(filas)) {
+            throw new Error(`El snapshot no contiene una colección válida para ${entidad}.`);
+        }
+
+        for (const fila of filas) {
+            if (
+                !fila ||
+                !UUID_RE.test(String(fila.sync_id || "")) ||
+                !Number.isSafeInteger(Number(fila.sync_version)) ||
+                Number(fila.sync_version) < 1
+            ) {
+                throw new Error(`El snapshot contiene una identidad o versión inválida en ${entidad}.`);
+            }
+        }
+    }
+
+    for (const manifiesto of snapshot.manifiestos) {
+        if (
+            !manifiesto ||
+            !["plantilla", "configuracion"].includes(manifiesto.entidad) ||
+            !UUID_RE.test(String(manifiesto.sync_id || "")) ||
+            !Number.isSafeInteger(Number(manifiesto.version_resultado)) ||
+            Number(manifiesto.version_resultado) < 1
+        ) {
+            throw new Error("El snapshot contiene un manifiesto de imagen inválido.");
+        }
+    }
+}
+
+async function descargarMultimediaBootstrap(fila, url, secreto, archivosNuevos) {
+    if (!fila.storage_key) return fila;
+
+    const storageKey = String(fila.storage_key);
+    const checksumEsperado = String(fila.checksum_sha256 || "").toLowerCase();
+    const extension = path.extname(storageKey).toLowerCase();
+    const mimeType = MIME_IMAGENES[extension];
+
+    if (
+        !storageKey.startsWith("multimedia/") ||
+        !/^[a-f0-9]{64}$/.test(checksumEsperado) ||
+        !mimeType ||
+        mimeType !== fila.mime_type
+    ) {
+        throw new Error(`Los metadatos de multimedia ${fila.sync_id} no son válidos.`);
+    }
+
+    const tipo = String(fila.tipo_multi || "archivo")
+        .replace(/[^a-z0-9_-]/gi, "")
+        .toLowerCase() || "archivo";
+
+    const carpeta = obtenerRutaImagenes("multimedia", tipo);
+    await fs.promises.mkdir(carpeta, { recursive: true });
+
+    const destino = path.join(
+        carpeta,
+        `${fila.sync_id}-v${fila.sync_version}${extension}`
+    );
+
+    // Si ya existe, solo se reutiliza cuando el checksum coincide.
+    try {
+        const existente = await fs.promises.readFile(destino);
+        const checksumExistente = createHash("sha256")
+            .update(existente)
+            .digest("hex");
+
+        if (checksumExistente !== checksumEsperado) {
+            throw new Error(`Ya existe una multimedia diferente para ${fila.sync_id}.`);
+        }
+
+        return {
+            ...fila,
+            ruta_archivo: path.relative(RAIZ_DATOS, destino)
+                .split(path.sep).join("/")
+        };
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+
+    const endpoint = url.replace(/\/exchange\/?$/i, "/media/download") +
+        "?key=" + encodeURIComponent(storageKey);
+
+    const respuesta = await fetch(endpoint, {
+        headers: { authorization: `Bearer ${secreto}` },
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(`No se pudo descargar multimedia ${fila.sync_id} (HTTP ${respuesta.status}).`);
+    }
+
+    const contenido = Buffer.from(await respuesta.arrayBuffer());
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    if (checksum !== checksumEsperado) {
+        throw new Error(`El checksum de multimedia ${fila.sync_id} no coincide.`);
+    }
+
+    const temporal = destino + ".sync-tmp";
+    let temporalCreado = false;
+
+    try {
+        await fs.promises.writeFile(temporal, contenido, { flag: "wx" });
+        temporalCreado = true;
+        await fs.promises.rename(temporal, destino);
+        temporalCreado = false;
+
+        archivosNuevos.push(destino);
+    } catch (error) {
+        if (temporalCreado) {
+            await fs.promises.unlink(temporal).catch((limpieza) => {
+                if (limpieza.code !== "ENOENT") throw limpieza;
+            });
+        }
+        throw error;
+    }
+
+    return {
+        ...fila,
+        ruta_archivo: path.relative(RAIZ_DATOS, destino)
+            .split(path.sep).join("/")
+    };
+}
+
+async function prepararManifiestosBootstrap(snapshot, url, secreto, archivosNuevos) {
+    const plantillas = new Map(
+        snapshot.entidades.plantilla.map(fila => [fila.sync_id, fila])
+    );
+
+    const configuraciones = new Map(
+        snapshot.entidades.configuracion.map(fila => [fila.sync_id, fila])
+    );
+
+    for (const manifiesto of snapshot.manifiestos) {
+        const fila = manifiesto.entidad === "plantilla"
+            ? plantillas.get(manifiesto.sync_id)
+            : configuraciones.get(manifiesto.sync_id);
+
+        // No restaurar imágenes de registros borrados o ausentes del snapshot.
+        if (!fila || fila.sync_deleted_at) continue;
+
+        const payloadManifiesto = typeof manifiesto.payload_json === "string"
+            ? JSON.parse(manifiesto.payload_json)
+            : manifiesto.payload_json;
+
+        if (
+            !payloadManifiesto ||
+            typeof payloadManifiesto !== "object" ||
+            Array.isArray(payloadManifiesto)
+        ) {
+            throw new Error("El contenido de un manifiesto de imagen no es válido.");
+        }
+
+        // Se conserva el JSON actual del snapshot. El manifiesto aporta
+        // storage_key/checksum, pero no debe reemplazar datos más recientes.
+        const payload = {
+            ...payloadManifiesto,
+            ...(manifiesto.entidad === "plantilla"
+                ? { plantilla_json: fila.plantilla_json }
+                : { valor: fila.valor })
+        };
+
+        const evento = {
+            evento_id: `bootstrap-${manifiesto.entidad}-${manifiesto.sync_id}`,
+            entidad: manifiesto.entidad,
+            operacion: "UPDATE",
+            sync_id: manifiesto.sync_id,
+            version_resultado: Number(fila.sync_version),
+            payload_json: payload
+        };
+
+        const preparado = await prepararImagenConfiguracionEntrante(
+            evento,
+            url,
+            secreto,
+            archivosNuevos
+        );
+
+        const resultado = obtenerPayload(preparado);
+
+        if (manifiesto.entidad === "plantilla") {
+            fila.plantilla_json = resultado.plantilla_json;
+        } else {
+            fila.valor = resultado.valor;
+        }
+    }
+}
+
+function serializarJSONBootstrap(valor) {
+    if (valor === null || valor === undefined) return null;
+    return typeof valor === "string" ? valor : JSON.stringify(valor);
+}
+
+function obtenerIdPadre(mapa, syncId, descripcion) {
+    if (syncId === null || syncId === undefined || syncId === "") return null;
+
+    const id = mapa.get(String(syncId));
+
+    if (!id) {
+        throw new Error(`No se encontró el registro relacionado: ${descripcion} (${syncId}).`);
+    }
+
+    return id;
+}
+
+async function insertarBootstrap(consultar, tabla, columnas, valores) {
+    const placeholders = columnas.map(() => "?").join(", ");
+
+    const resultado = await consultar(
+        `INSERT INTO ${tabla} (${columnas.join(", ")})
+         VALUES (${placeholders})`,
+        valores
+    );
+
+    return Number(resultado.lastID || 0);
+}
+
+async function importarSnapshotBootstrap(snapshot) {
+    const mapas = {
+        plantilla: new Map(),
+        menu: new Map(),
+        etiqueta: new Map(),
+        ficha: new Map()
+    };
+
+    await db.withTransaction(async (consultar) => {
+        const estado = await consultar(`
+            SELECT valor
+            FROM sync_instalacion_estado
+            WHERE clave = 'bootstrap_contenido'
+        `);
+
+        if (estado.rows?.[0]?.valor !== "pendiente") {
+            throw new Error("El estado del bootstrap cambió; se cancela la importación.");
+        }
+
+        // No se permite importar encima de contenido preexistente.
+        for (const tabla of [
+            "plantilla", "menu", "ficha", "etiqueta",
+            "ficha_etiqueta", "relacion_ficha", "multimedia"
+        ]) {
+            const conteo = await consultar(`SELECT COUNT(*) AS cantidad FROM ${tabla}`);
+
+            if (Number(conteo.rows?.[0]?.cantidad || 0) !== 0) {
+                throw new Error(
+                    `La tabla ${tabla} ya contiene datos. Se cancela el bootstrap para no sobrescribirlos.`
+                );
+            }
+        }
+
+        const configuracionesExistentes = await consultar(`
+            SELECT clave
+            FROM configuracion
+            WHERE clave IN (?, ?, ?, ?)
+        `, [...CLAVES_CONFIGURACION_BOOTSTRAP]);
+
+        if (configuracionesExistentes.rows?.length) {
+            throw new Error("Ya existen configuraciones de contenido; se cancela el bootstrap.");
+        }
+
+        // 1. Plantillas
+        for (const fila of snapshot.entidades.plantilla) {
+            const id = await insertarBootstrap(
+                consultar,
+                "plantilla",
+                [
+                    "nombre", "descripcion", "plantilla_json", "activo",
+                    "creado", "actualizado", "sync_id", "sync_version",
+                    "sync_deleted_at"
+                ],
+                [
+                    fila.nombre,
+                    fila.descripcion,
+                    serializarJSONBootstrap(fila.plantilla_json),
+                    fila.activo,
+                    fila.creado,
+                    fila.actualizado,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+
+            mapas.plantilla.set(fila.sync_id, id);
+        }
+
+        // 2. Menús
+        for (const fila of snapshot.entidades.menu) {
+            const idPlantilla = obtenerIdPadre(
+                mapas.plantilla,
+                fila.plantilla_sync_id,
+                "plantilla del menú"
+            );
+
+            const id = await insertarBootstrap(
+                consultar,
+                "menu",
+                [
+                    "nombre", "descripcion", "imagen", "id_plantilla",
+                    "visible", "creado", "actualizado",
+                    "apariencia_explorador_json",
+                    "sync_id", "sync_version", "sync_deleted_at"
+                ],
+                [
+                    fila.nombre,
+                    fila.descripcion,
+                    fila.imagen,
+                    idPlantilla,
+                    fila.visible,
+                    fila.creado,
+                    fila.actualizado,
+                    fila.apariencia_explorador_json,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+
+            mapas.menu.set(fila.sync_id, id);
+        }
+
+        // 3. Etiquetas
+        for (const fila of snapshot.entidades.etiqueta) {
+            const id = await insertarBootstrap(
+                consultar,
+                "etiqueta",
+                [
+                    "nombre", "descripcion", "activo",
+                    "sync_id", "sync_version", "sync_deleted_at"
+                ],
+                [
+                    fila.nombre,
+                    fila.descripcion,
+                    fila.activo,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+
+            mapas.etiqueta.set(fila.sync_id, id);
+        }
+
+        // 4. Fichas. No se importan usuarios ni referencias de usuario.
+        for (const fila of snapshot.entidades.ficha) {
+            const idMenu = obtenerIdPadre(
+                mapas.menu,
+                fila.menu_sync_id,
+                "menú de la ficha"
+            );
+
+            const id = await insertarBootstrap(
+                consultar,
+                "ficha",
+                [
+                    "id_menu", "titulo", "resumen", "texto", "imagen",
+                    "datos_json", "visible", "id_usuario", "creado",
+                    "actualizado", "sync_id", "sync_version", "sync_deleted_at"
+                ],
+                [
+                    idMenu,
+                    fila.titulo,
+                    fila.resumen,
+                    fila.texto,
+                    fila.imagen,
+                    serializarJSONBootstrap(fila.datos_json),
+                    fila.visible,
+                    null,
+                    fila.creado,
+                    fila.actualizado,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+
+            mapas.ficha.set(fila.sync_id, id);
+        }
+
+        // 5. Relaciones ficha-etiqueta
+        for (const fila of snapshot.entidades.ficha_etiqueta) {
+            const idFicha = obtenerIdPadre(
+                mapas.ficha,
+                fila.ficha_sync_id,
+                "ficha de la relación con etiqueta"
+            );
+
+            const idEtiqueta = obtenerIdPadre(
+                mapas.etiqueta,
+                fila.etiqueta_sync_id,
+                "etiqueta de la relación"
+            );
+
+            await insertarBootstrap(
+                consultar,
+                "ficha_etiqueta",
+                ["id_ficha", "id_etiqueta", "creado", "sync_id", "sync_version", "sync_deleted_at"],
+                [
+                    idFicha,
+                    idEtiqueta,
+                    fila.creado,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+        }
+
+        // 6. Relaciones entre fichas
+        for (const fila of snapshot.entidades.relacion_ficha) {
+            const idOrigen = obtenerIdPadre(
+                mapas.ficha,
+                fila.ficha_origen_sync_id,
+                "ficha de origen de la relación"
+            );
+
+            const idDestino = obtenerIdPadre(
+                mapas.ficha,
+                fila.ficha_destino_sync_id,
+                "ficha de destino de la relación"
+            );
+
+            await insertarBootstrap(
+                consultar,
+                "relacion_ficha",
+                [
+                    "id_ficha_origen", "id_ficha_destino", "tipo_relacion",
+                    "sync_id", "sync_version", "sync_deleted_at"
+                ],
+                [
+                    idOrigen,
+                    idDestino,
+                    fila.tipo_relacion,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+        }
+
+        // 7. Multimedia
+        for (const fila of snapshot.entidades.multimedia) {
+            const idFicha = obtenerIdPadre(
+                mapas.ficha,
+                fila.ficha_sync_id,
+                "ficha de multimedia"
+            );
+
+            await insertarBootstrap(
+                consultar,
+                "multimedia",
+                [
+                    "id_ficha", "descripcion", "ruta_archivo", "tipo_multi",
+                    "miniatura", "activo", "creado", "actualizado",
+                    "sync_id", "sync_version", "sync_deleted_at",
+                    "checksum_sha256", "mime_type", "tamano_bytes",
+                    "storage_key", "sync_previous_path"
+                ],
+                [
+                    idFicha,
+                    fila.descripcion,
+                    fila.ruta_archivo,
+                    fila.tipo_multi,
+                    fila.miniatura,
+                    fila.activo,
+                    fila.creado,
+                    fila.actualizado,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at,
+                    fila.checksum_sha256,
+                    fila.mime_type,
+                    fila.tamano_bytes,
+                    fila.storage_key,
+                    fila.sync_previous_path
+                ]
+            );
+        }
+
+        // 8. Solo las cuatro configuraciones autorizadas.
+        for (const fila of snapshot.entidades.configuracion) {
+            if (!CLAVES_CONFIGURACION_BOOTSTRAP.has(fila.clave)) continue;
+
+            await consultar(
+                `INSERT INTO configuracion (
+                    clave, valor, actualizado, sync_id, sync_version, sync_deleted_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (clave) DO UPDATE SET
+                    valor = excluded.valor,
+                    actualizado = excluded.actualizado,
+                    sync_id = excluded.sync_id,
+                    sync_version = excluded.sync_version,
+                    sync_deleted_at = excluded.sync_deleted_at`,
+                [
+                    fila.clave,
+                    fila.valor,
+                    fila.actualizado,
+                    fila.sync_id,
+                    fila.sync_version,
+                    fila.sync_deleted_at
+                ]
+            );
+        }
+
+        // Cursor y estado se confirman junto con el contenido.
+        await consultar(
+            `INSERT INTO configuracion (clave, valor, actualizado)
+             VALUES (?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT (clave) DO UPDATE SET
+                valor = excluded.valor,
+                actualizado = CURRENT_TIMESTAMP`,
+            [CLAVE_CURSOR, String(snapshot.cursor)]
+        );
+
+        await consultar(`
+            UPDATE sync_instalacion_estado
+            SET valor = 'completado'
+            WHERE clave = 'bootstrap_contenido'
+        `);
+    });
+}
+
+async function completarBootstrapInicial() {
+    if (!esModoLocal || !await bootstrapPendiente()) {
+        return { estado: "no_necesario" };
+    }
+
+    const url = obtenerUrlIntercambio();
+    const endpoint = obtenerUrlBootstrap();
+    const secreto = process.env.SYNC_SHARED_SECRET;
+
+    if (!url || !endpoint || typeof secreto !== "string" || secreto.length < 32) {
+        return { estado: "sin_configurar" };
+    }
+
+    if (typeof fetch !== "function") {
+        throw new Error("Este entorno de Node.js no incluye fetch.");
+    }
+
+    if (!await estaPreparado(Object.keys(ENTIDADES))) {
+        return { estado: "esquema_pendiente" };
+    }
+
+    const respuesta = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+            authorization: `Bearer ${secreto}`
+        },
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        const detalle = await respuesta.text();
+        throw new Error(
+            `El servidor rechazó el bootstrap (HTTP ${respuesta.status}): ${detalle.slice(0, 500)}`
+        );
+    }
+
+    const snapshot = await respuesta.json();
+    validarSnapshotBootstrap(snapshot);
+
+    const archivosNuevos = [];
+
+    try {
+        // Se preparan primero las imágenes de configuración y plantillas.
+        await prepararManifiestosBootstrap(
+            snapshot,
+            url,
+            secreto,
+            archivosNuevos
+        );
+
+        // Se descargan los archivos multimedia que todavía no fueron borrados.
+        const multimedia = snapshot.entidades.multimedia;
+
+        for (let i = 0; i < multimedia.length; i++) {
+            if (multimedia[i].sync_deleted_at) continue;
+
+            multimedia[i] = await descargarMultimediaBootstrap(
+                multimedia[i],
+                url,
+                secreto,
+                archivosNuevos
+            );
+        }
+
+        await importarSnapshotBootstrap(snapshot);
+
+        return {
+            estado: "completado",
+            cursor: Number(snapshot.cursor)
+        };
+
+    } catch (error) {
+        // Se retiran solo archivos creados por este intento.
+        for (const ruta of archivosNuevos) {
+            try {
+                await fs.promises.unlink(ruta);
+            } catch (limpieza) {
+                if (limpieza.code !== "ENOENT") {
+                    console.warn("[bootstrap] No se pudo limpiar un archivo temporal:", limpieza.message);
+                }
+            }
+        }
+
+        throw error;
+    }
+}
+
 function obtenerPayload(evento) {
     if (evento.payload_json && typeof evento.payload_json === "object") return evento.payload_json;
     try { return JSON.parse(evento.payload_json || "{}"); } catch { return {}; }
@@ -647,6 +1320,9 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
 
 async function sincronizarUnaVez() {
     if (!esModoLocal) throw new Error("El cliente de sincronización solo se ejecuta desde SQLite local.");
+    if (await bootstrapPendiente()) {
+        return { estado: "bootstrap_pendiente" };
+    }
     const url = obtenerUrlIntercambio();
     const secreto = process.env.SYNC_SHARED_SECRET;
     if (!url || !secreto || secreto.length < 32) {
@@ -998,10 +1674,29 @@ async function ejecutarCiclo() {
         !process.env.SYNC_SHARED_SECRET
     ) return;
 
-    enCurso = true;
+        enCurso = true;
 
-    try {
-        if (!await estaPreparado(Object.keys(ENTIDADES))) {
+        try {
+            if (await bootstrapPendiente()) {
+                const resultadoBootstrap = await completarBootstrapInicial();
+
+                if (resultadoBootstrap.estado !== "completado") {
+                    console.log(
+                        "[bootstrap] Se pospone la sincronización:",
+                        resultadoBootstrap.estado
+                    );
+                    return;
+                }
+
+                await require("../cachePublica").actualizarCachePublica([
+                    "fichas", "menus", "etiquetas"
+                ]);
+
+                console.log("[bootstrap] Contenido inicial importado:", resultadoBootstrap);
+                return;
+            }
+
+            if (!await estaPreparado(Object.keys(ENTIDADES))) {
             console.warn("[sync] Esquema pendiente. Se pospone la sincronización.");
             return;
         }
@@ -1542,5 +2237,10 @@ module.exports = {
     detenerSincronizacionAutomatica,
     procesarColaUsuarios,
     sincronizarUsuariosRemotos,
-    sincronizarBajasUsuariosRemotas
+    sincronizarBajasUsuariosRemotas,
+    completarBootstrapInicial,
+
+    // Reutilizadas por la sincronización inicial.
+    prepararMultimediaEntrante,
+    prepararImagenConfiguracionEntrante
 };

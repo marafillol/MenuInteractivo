@@ -554,6 +554,13 @@ db.withTransaction = async (trabajo) => {
     }
 };
 
+db.cerrar = () => new Promise((resolve, reject) => {
+    db.close(error => {
+        if (error) return reject(error);
+        resolve();
+    });
+});
+
 module.exports = db;
 
 }
