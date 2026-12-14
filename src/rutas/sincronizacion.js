@@ -623,17 +623,19 @@ router.post("/bootstrap", async (req, res) => {
             // solo existen en el payload de los eventos que cambiaron la imagen.
             // Recuperamos el evento más reciente que contenga un manifiesto.
             const resultadoManifiestos = await consultar(`
-                SELECT DISTINCT ON (entidad, sync_id)
-                    entidad,
-                    sync_id,
-                    version_resultado,
-                    payload_json
-                FROM sync_eventos
-                WHERE entidad IN ('plantilla', 'configuracion')
-                  AND payload_json::jsonb ? 'storage_key'
-                  AND payload_json::jsonb ? 'checksum_sha256'
-                  AND payload_json::jsonb ? 'mime_type'
-                ORDER BY entidad, sync_id, id_evento DESC
+
+                SELECT DISTINCT ON (e.entidad, e.sync_id)
+                    e.entidad,
+                    e.sync_id,
+                    e.version_resultado,
+                    e.payload_json
+                FROM sync_eventos e
+                WHERE e.entidad IN ('plantilla', 'configuracion')
+                  AND e.payload_json::jsonb ? 'storage_key'
+                  AND e.payload_json::jsonb ? 'checksum_sha256'
+                  AND e.payload_json::jsonb ? 'mime_type'
+                ORDER BY e.entidad, e.sync_id, e.id_evento DESC
+
             `);
 
             const manifiestos = resultadoManifiestos.rows.map(fila => ({

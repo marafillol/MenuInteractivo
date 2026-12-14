@@ -66,6 +66,8 @@ async function outboxMultimediaDisponible() {
 }
 
 
+
+
 async function obtenerMetadatosArchivo(
     datos,
     syncId,
@@ -74,62 +76,130 @@ async function obtenerMetadatosArchivo(
     archivoNuevo = true
 ) {
     const ruta = String(datos.ruta_archivo || "");
-    const rutaAbsoluta = path.resolve(RAIZ_DATOS, ruta);
-    const raizMultimedia = obtenerRutaImagenes("multimedia");
-    const relativa = path.relative(raizMultimedia, rutaAbsoluta);
 
-    const esArchivoLocalSeguro = Boolean(ruta) &&
-        !path.isAbsolute(ruta) &&
-        relativa !== "" &&
-        relativa !== ".." &&
-        !relativa.startsWith(".." + path.sep) &&
-        !path.isAbsolute(relativa);
-
-    if (!esArchivoLocalSeguro) {
-        return {
-            checksum_sha256: datos.checksum_sha256 ?? anterior.checksum_sha256 ?? null,
-            mime_type: datos.mime_type ?? anterior.mime_type ?? null,
-            tamano_bytes: datos.tamano_bytes ?? anterior.tamano_bytes ?? null,
-            archivo_cambiado: Boolean(archivoNuevo),
-            storage_key: datos.storage_key ?? anterior.storage_key ?? null
-        };
+    if (!ruta || path.isAbsolute(ruta)) {
+        throw new Error(`Ruta multimedia local inválida: ${ruta}`);
     }
 
-    // En una actualización sin archivo nuevo se conservan los metadatos.
-    if (!archivoNuevo) {
+    const rutaAbsoluta = path.resolve(RAIZ_DATOS, ruta);
+
+    // Solo se admiten estas dos ubicaciones de multimedia.
+    const raicesPermitidas = [
+        obtenerRutaImagenes("multimedia"),
+        path.join(
+            RAIZ_DATOS,
+            "imagenes",
+            "importadas-supabase",
+            "multimedia"
+        )
+    ];
+
+    let archivoReal;
+    let perteneceARaizPermitida = false;
+
+    try {
+        archivoReal = await fs.promises.realpath(rutaAbsoluta);
+
+        for (const raiz of raicesPermitidas) {
+            try {
+                const raizReal = await fs.promises.realpath(raiz);
+                const relativa = path.relative(raizReal, archivoReal);
+
+                if (
+                    relativa !== "" &&
+                    relativa !== ".." &&
+                    !relativa.startsWith(".." + path.sep) &&
+                    !path.isAbsolute(relativa)
+                ) {
+                    perteneceARaizPermitida = true;
+                    break;
+                }
+            } catch {
+                // Una raíz inexistente no se considera válida.
+            }
+        }
+    } catch {
+        throw new Error(`No se encuentra el archivo multimedia: ${ruta}`);
+    }
+
+    if (!perteneceARaizPermitida) {
+        throw new Error(
+            `El archivo está fuera de las carpetas multimedia autorizadas: ${ruta}`
+        );
+    }
+
+    const extensionOriginal = path.extname(archivoReal).toLowerCase();
+    const extension = /^\.[a-z0-9]{1,10}$/.test(extensionOriginal)
+        ? extensionOriginal
+        : "";
+
+    const mimePorExtension = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".svg": "image/svg+xml",
+        ".mp4": "video/mp4",
+        ".webm": "video/webm",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".ogg": "audio/ogg",
+        ".m4a": "audio/mp4",
+        ".pdf": "application/pdf"
+    };
+
+    const mimeType =
+        datos.mime_type ??
+        anterior.mime_type ??
+        mimePorExtension[extension] ??
+        null;
+
+    if (!mimeType) {
+        throw new Error(
+            `No se pudo determinar el tipo MIME del archivo: ${ruta}`
+        );
+    }
+
+    // Si los metadatos están completos, no hace falta volver a subir.
+    if (
+        !archivoNuevo &&
+        anterior.storage_key &&
+        anterior.checksum_sha256 &&
+        anterior.mime_type
+    ) {
         return {
-            checksum_sha256: anterior.checksum_sha256 ?? null,
-            mime_type: anterior.mime_type ?? null,
+            checksum_sha256: anterior.checksum_sha256,
+            mime_type: anterior.mime_type,
             tamano_bytes: anterior.tamano_bytes ?? null,
             archivo_cambiado: false,
-            storage_key: anterior.storage_key ?? null
+            storage_key: anterior.storage_key
         };
     }
 
-    const contenido = await fs.promises.readFile(rutaAbsoluta);
-    const checksum = createHash("sha256").update(contenido).digest("hex");
+    const contenido = await fs.promises.readFile(archivoReal);
+    const checksum = createHash("sha256")
+        .update(contenido)
+        .digest("hex");
 
-    // Si el contenido no cambió, no generar otra versión de almacenamiento.
+    // Reutilizar almacenamiento si ya existe y el contenido coincide.
     if (
+        anterior.storage_key &&
         anterior.checksum_sha256 &&
         String(anterior.checksum_sha256).toLowerCase() === checksum
     ) {
         return {
             checksum_sha256: checksum,
-            mime_type: datos.mime_type ?? anterior.mime_type ?? null,
+            mime_type: mimeType,
             tamano_bytes: contenido.length,
             archivo_cambiado: false,
-            storage_key: anterior.storage_key ?? null
+            storage_key: anterior.storage_key
         };
     }
 
-    const extensionOriginal = path.extname(rutaAbsoluta).toLowerCase();
-    const extension = /^\.[a-z0-9]{1,10}$/.test(extensionOriginal)
-        ? extensionOriginal
-        : "";
-
     const tipo = String(datos.tipo_multi || anterior.tipo_multi || "archivo")
-        .replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "archivo";
+        .replace(/[^a-z0-9_-]/gi, "")
+        .toLowerCase() || "archivo";
 
     let storageKey = null;
 
@@ -139,24 +209,28 @@ async function obtenerMetadatosArchivo(
             syncId
         );
 
-        await fs.promises.mkdir(carpetaPendiente, { recursive: true });
+        await fs.promises.mkdir(carpetaPendiente, {
+            recursive: true
+        });
 
         await fs.promises.writeFile(
             path.join(carpetaPendiente, `v${version}${extension}`),
             contenido
         );
 
-        storageKey = `multimedia/${tipo}/${syncId}/v${version}${extension}`;
+        storageKey =
+            `multimedia/${tipo}/${syncId}/v${version}${extension}`;
     }
 
     return {
         checksum_sha256: checksum,
-        mime_type: datos.mime_type ?? anterior.mime_type ?? null,
+        mime_type: mimeType,
         tamano_bytes: contenido.length,
         archivo_cambiado: true,
         storage_key: storageKey
     };
 }
+
 
 
 // =======================================================

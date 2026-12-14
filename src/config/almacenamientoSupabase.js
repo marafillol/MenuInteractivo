@@ -37,7 +37,19 @@ const subirArchivo = async (archivo, carpeta) => {
     }
 
     if (!supabase) {
-        return archivo.path.replace(/\\/g, "/");
+        const rutaAbsoluta = path.resolve(archivo.path);
+        const rutaRelativa = path.relative(RAIZ_DATOS, rutaAbsoluta);
+
+        if (
+            !rutaRelativa ||
+            path.isAbsolute(rutaRelativa) ||
+            rutaRelativa.startsWith("..") ||
+            !rutaRelativa.startsWith("imagenes" + path.sep)
+        ) {
+            throw new Error("La ruta del archivo está fuera del directorio de datos permitido.");
+        }
+
+        return rutaRelativa.split(path.sep).join("/");
     }
 
     const ruta = `${carpeta}/${Date.now()}-${nombreSeguro(archivo.originalname)}`;

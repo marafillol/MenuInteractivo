@@ -342,8 +342,37 @@ const db = {
         try {
             await cliente.query("BEGIN");
 
-            const consultar = (consulta, valores = []) =>
-                cliente.query(traducirConsulta(consulta), valores);
+            const consultar = async (consulta, valores = []) => {
+                let consultaFinal = String(consulta).trim().replace(/;\s*$/, "");
+                const columnaId = obtenerColumnaId(consultaFinal);
+
+                if (columnaId && !/\bRETURNING\b/i.test(consultaFinal)) {
+                    consultaFinal += ` RETURNING ${columnaId}`;
+                }
+
+                const resultado = await cliente.query(
+                    traducirConsulta(consultaFinal),
+                    valores
+                );
+
+                const idDevuelto = columnaId
+                    ? resultado.rows[0]?.[columnaId]
+                    : undefined;
+
+                const lastID =
+                    typeof idDevuelto === "string" &&
+                    /^\d+$/.test(idDevuelto) &&
+                    Number.isSafeInteger(Number(idDevuelto))
+                        ? Number(idDevuelto)
+                        : idDevuelto;
+
+                return {
+                    rows: resultado.rows,
+                    rowCount: resultado.rowCount,
+                    lastID,
+                    changes: resultado.rowCount
+                };
+            };
 
             const resultado = await trabajo(consultar);
             await cliente.query("COMMIT");

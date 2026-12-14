@@ -33,6 +33,193 @@ const tablasRequeridas = [
     "multimedia", "ficha_etiqueta", "relacion_ficha", "configuracion"
 ];
 
+
+const entidadesSync = [
+    "plantilla",
+    "menu",
+    "ficha",
+    "etiqueta",
+    "ficha_etiqueta",
+    "relacion_ficha",
+    "multimedia",
+    "configuracion"
+];
+
+const columnasSync = [
+    "sync_id",
+    "sync_version",
+    "sync_deleted_at"
+];
+
+const columnasMultimediaSync = [
+    "checksum_sha256",
+    "mime_type",
+    "tamano_bytes",
+    "storage_key",
+    "sync_previous_path"
+];
+
+const columnasAuxiliaresSync = {
+    sync_eventos: [
+        "id_evento", "evento_id", "origen_device_id",
+        "entidad", "operacion", "sync_id", "version_base",
+        "version_resultado", "payload_json", "creado", "aplicado"
+    ],
+    sync_dispositivos: [
+        "device_id", "nombre", "cursor_ultimo",
+        "activo", "creado", "ultimo_contacto"
+    ],
+    sync_conflictos: [
+        "conflicto_id", "entidad", "sync_id",
+        "version_local_json", "version_remota_json",
+        "detectado", "resuelto", "resolucion"
+    ]
+};
+
+async function auditarEsquemaSincronizacion() {
+    console.log("\n=== AUDITORÍA DEL ESQUEMA DE SINCRONIZACIÓN ===");
+
+    const faltantes = [];
+
+    async function revisarColumnas(tabla, requeridas) {
+        const existentes = await leerColumnas(tabla);
+        const ausentes = requeridas.filter(columna => !existentes.has(columna));
+
+        if (ausentes.length) {
+            console.log(`${tabla}: FALTAN columnas: ${ausentes.join(", ")}`);
+            faltantes.push(`${tabla}: columnas ${ausentes.join(", ")}`);
+        } else {
+            console.log(`${tabla}: columnas OK`);
+        }
+
+        return ausentes.length === 0;
+    }
+
+    async function revisarIndice(tabla) {
+        const nombre = `ux_${tabla}_sync_id`;
+
+        const { rows } = await pool.query(`
+            SELECT
+                ci.relname AS nombre,
+                ix.indisunique AS unico,
+                ARRAY(
+                    SELECT a.attname
+                    FROM unnest(ix.indkey) WITH ORDINALITY AS k(attnum, posicion)
+                    JOIN pg_attribute a
+                      ON a.attrelid = ct.oid
+                     AND a.attnum = k.attnum
+                    WHERE k.posicion <= ix.indnkeyatts
+                    ORDER BY k.posicion
+                ) AS columnas
+            FROM pg_class ct
+            JOIN pg_namespace ns ON ns.oid = ct.relnamespace
+            JOIN pg_index ix ON ix.indrelid = ct.oid
+            JOIN pg_class ci ON ci.oid = ix.indexrelid
+            WHERE ns.nspname = 'public'
+              AND ct.relname = $1
+              AND ci.relname = $2
+        `, [tabla, nombre]);
+
+        const correcto = rows.some(indice => {
+            const columnas = Array.isArray(indice.columnas)
+                ? indice.columnas
+                : String(indice.columnas || "")
+                    .replace(/^\{|\}$/g, "")
+                    .split(",");
+
+            return (
+                indice.unico === true &&
+                columnas.length === 1 &&
+                columnas[0] === "sync_id"
+            );
+        });
+
+        if (correcto) {
+            console.log(`${tabla}: índice único OK`);
+        } else {
+            console.log(`${tabla}: índice requerido ausente o incorrecto ${nombre}`);
+
+            if (rows.length > 0) {
+                console.log(
+                    `${tabla}: definición encontrada: ${JSON.stringify(rows)}`
+                );
+            } else {
+                console.log(`${tabla}: no existe ningún índice con ese nombre.`);
+            }
+
+            faltantes.push(`${tabla}: índice ${nombre}`);
+        }
+    }
+
+
+    async function revisarIdentidades(tabla) {
+        const { rows } = await pool.query(`
+            SELECT
+                COUNT(*) FILTER (
+                    WHERE sync_id IS NULL
+                )::integer AS sin_identidad,
+                COUNT(*) FILTER (
+                    WHERE sync_id IS NOT NULL
+                )::integer AS con_identidad,
+                (
+                    SELECT COUNT(*)
+                    FROM (
+                        SELECT sync_id
+                        FROM public."${tabla}"
+                        WHERE sync_id IS NOT NULL
+                        GROUP BY sync_id
+                        HAVING COUNT(*) > 1
+                    ) duplicados
+                )::integer AS grupos_duplicados
+            FROM public."${tabla}"
+        `);
+
+        console.log(
+            `${tabla}: identidades ${JSON.stringify(rows[0])}`
+        );
+    }
+
+
+    for (const tabla of entidadesSync) {
+        if (!await revisarColumnas(tabla, columnasSync)) continue;
+
+        await revisarIdentidades(tabla);
+        await revisarIndice(tabla);
+        if (tabla === "multimedia") {
+            await revisarColumnas(tabla, columnasMultimediaSync);
+        }
+    }
+
+
+
+    for (const [tabla, columnas] of Object.entries(columnasAuxiliaresSync)) {
+        const tablas = await leerTablasPublicas();
+
+        if (!tablas.has(tabla)) {
+            console.log(`${tabla}: NO EXISTE`);
+            faltantes.push(`${tabla}: tabla inexistente`);
+            continue;
+        }
+
+        await revisarColumnas(tabla, columnas);
+    }
+
+    console.log("\n=== RESULTADO DE SINCRONIZACIÓN ===");
+
+    if (faltantes.length === 0) {
+        console.log("ESQUEMA COMPLETO: cumple los requisitos de estaPreparado().");
+    } else {
+        console.log(`ESQUEMA INCOMPLETO: ${faltantes.length} problemas.`);
+        for (const problema of faltantes) {
+            console.log(" -", problema);
+        }
+    }
+
+
+
+    return faltantes;
+}
+
 async function leerTablasPublicas() {
     const { rows } = await pool.query(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
@@ -163,6 +350,7 @@ async function main() {
     const objetos = await contarObjetosStorage();
     console.log("Objetos encontrados en Storage:", JSON.stringify(objetos));
     console.log("Auditoría completada: no se modificaron filas ni objetos.");
+    await auditarEsquemaSincronizacion();
 }
 
 main()

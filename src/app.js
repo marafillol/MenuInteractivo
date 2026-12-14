@@ -50,7 +50,7 @@ app.use(
 );
 
 app.use("/imagenes", express.static(obtenerRutaImagenes()));
-
+app.use("/imagenes", express.static(path.join(__dirname, "../imagenes")));
 // Recursos incluidos con el proyecto para funcionar sin CDN.
 app.use("/proveedores/lucide", express.static(path.join(__dirname, "../node_modules/lucide/dist/umd")));
 app.use("/proveedores/cropperjs", express.static(path.join(__dirname, "../node_modules/cropperjs/dist")));

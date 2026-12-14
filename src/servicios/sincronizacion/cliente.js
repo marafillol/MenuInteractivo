@@ -1,4 +1,4 @@
-const db = require("../../database");
+﻿const db = require("../../database");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
@@ -47,7 +47,7 @@ async function leerCursor() {
     const filas = await all("SELECT valor FROM configuracion WHERE clave = ?", [CLAVE_CURSOR]);
     const cursor = Number(filas[0]?.valor || 0);
     if (!Number.isSafeInteger(cursor) || cursor < 0) {
-        throw new Error("El cursor local de sincronización no es válido.");
+        throw new Error("El cursor local de sincronizaciÃ³n no es vÃ¡lido.");
     }
     return cursor;
 }
@@ -84,7 +84,7 @@ async function bootstrapPendiente() {
     `);
 
     // Las instalaciones anteriores no tienen este marcador:
-    // no se bloquea su sincronización.
+    // no se bloquea su sincronizaciÃ³n.
     if (!tablas.length) return false;
 
     const filas = await all(`
@@ -107,14 +107,14 @@ function validarSnapshotBootstrap(snapshot) {
         Array.isArray(snapshot.entidades) ||
         !Array.isArray(snapshot.manifiestos)
     ) {
-        throw new Error("El snapshot inicial recibido no tiene un formato válido.");
+        throw new Error("El snapshot inicial recibido no tiene un formato vÃ¡lido.");
     }
 
     for (const entidad of ORDEN_BOOTSTRAP) {
         const filas = snapshot.entidades[entidad];
 
         if (!Array.isArray(filas)) {
-            throw new Error(`El snapshot no contiene una colección válida para ${entidad}.`);
+            throw new Error(`El snapshot no contiene una colecciÃ³n vÃ¡lida para ${entidad}.`);
         }
 
         for (const fila of filas) {
@@ -124,7 +124,7 @@ function validarSnapshotBootstrap(snapshot) {
                 !Number.isSafeInteger(Number(fila.sync_version)) ||
                 Number(fila.sync_version) < 1
             ) {
-                throw new Error(`El snapshot contiene una identidad o versión inválida en ${entidad}.`);
+                throw new Error(`El snapshot contiene una identidad o versiÃ³n invÃ¡lida en ${entidad}.`);
             }
         }
     }
@@ -137,7 +137,7 @@ function validarSnapshotBootstrap(snapshot) {
             !Number.isSafeInteger(Number(manifiesto.version_resultado)) ||
             Number(manifiesto.version_resultado) < 1
         ) {
-            throw new Error("El snapshot contiene un manifiesto de imagen inválido.");
+            throw new Error("El snapshot contiene un manifiesto de imagen invÃ¡lido.");
         }
     }
 }
@@ -156,7 +156,7 @@ async function descargarMultimediaBootstrap(fila, url, secreto, archivosNuevos) 
         !mimeType ||
         mimeType !== fila.mime_type
     ) {
-        throw new Error(`Los metadatos de multimedia ${fila.sync_id} no son válidos.`);
+        throw new Error(`Los metadatos de multimedia ${fila.sync_id} no son vÃ¡lidos.`);
     }
 
     const tipo = String(fila.tipo_multi || "archivo")
@@ -238,6 +238,7 @@ async function descargarMultimediaBootstrap(fila, url, secreto, archivosNuevos) 
     };
 }
 
+
 async function prepararManifiestosBootstrap(snapshot, url, secreto, archivosNuevos) {
     const plantillas = new Map(
         snapshot.entidades.plantilla.map(fila => [fila.sync_id, fila])
@@ -252,7 +253,6 @@ async function prepararManifiestosBootstrap(snapshot, url, secreto, archivosNuev
             ? plantillas.get(manifiesto.sync_id)
             : configuraciones.get(manifiesto.sync_id);
 
-        // No restaurar imágenes de registros borrados o ausentes del snapshot.
         if (!fila || fila.sync_deleted_at) continue;
 
         const payloadManifiesto = typeof manifiesto.payload_json === "string"
@@ -267,8 +267,34 @@ async function prepararManifiestosBootstrap(snapshot, url, secreto, archivosNuev
             throw new Error("El contenido de un manifiesto de imagen no es válido.");
         }
 
-        // Se conserva el JSON actual del snapshot. El manifiesto aporta
-        // storage_key/checksum, pero no debe reemplazar datos más recientes.
+        const payloadActual = manifiesto.entidad === "plantilla"
+            ? fila.plantilla_json
+            : fila.valor;
+
+        const datosActuales = typeof payloadActual === "string"
+            ? JSON.parse(payloadActual)
+            : payloadActual;
+
+        if (!datosActuales || typeof datosActuales !== "object") continue;
+
+        const rutaActual = manifiesto.entidad === "plantilla"
+            ? datosActuales.ventana?.fondoImagen
+            : datosActuales.fondoImagen;
+
+        const storageKey = payloadManifiesto.storage_key;
+
+        if (
+            typeof rutaActual !== "string" ||
+            typeof storageKey !== "string"
+        ) continue;
+
+        const rutaNormalizada = rutaActual.replace(/\\/g, "/");
+        const rutaRemota = /^https?:\/\//i.test(rutaNormalizada)
+            ? new URL(rutaNormalizada).pathname.replace(/^\/+/, "")
+            : rutaNormalizada;
+
+        if (!rutaRemota.endsWith(storageKey)) continue;
+
         const payload = {
             ...payloadManifiesto,
             ...(manifiesto.entidad === "plantilla"
@@ -302,6 +328,7 @@ async function prepararManifiestosBootstrap(snapshot, url, secreto, archivosNuev
     }
 }
 
+
 function serializarJSONBootstrap(valor) {
     if (valor === null || valor === undefined) return null;
     return typeof valor === "string" ? valor : JSON.stringify(valor);
@@ -313,7 +340,7 @@ function obtenerIdPadre(mapa, syncId, descripcion) {
     const id = mapa.get(String(syncId));
 
     if (!id) {
-        throw new Error(`No se encontró el registro relacionado: ${descripcion} (${syncId}).`);
+        throw new Error(`No se encontrÃ³ el registro relacionado: ${descripcion} (${syncId}).`);
     }
 
     return id;
@@ -347,7 +374,7 @@ async function importarSnapshotBootstrap(snapshot) {
         `);
 
         if (estado.rows?.[0]?.valor !== "pendiente") {
-            throw new Error("El estado del bootstrap cambió; se cancela la importación.");
+            throw new Error("El estado del bootstrap cambiÃ³; se cancela la importaciÃ³n.");
         }
 
         // No se permite importar encima de contenido preexistente.
@@ -400,12 +427,12 @@ async function importarSnapshotBootstrap(snapshot) {
             mapas.plantilla.set(fila.sync_id, id);
         }
 
-        // 2. Menús
+        // 2. MenÃºs
         for (const fila of snapshot.entidades.menu) {
             const idPlantilla = obtenerIdPadre(
                 mapas.plantilla,
                 fila.plantilla_sync_id,
-                "plantilla del menú"
+                "plantilla del menÃº"
             );
 
             const id = await insertarBootstrap(
@@ -462,7 +489,7 @@ async function importarSnapshotBootstrap(snapshot) {
             const idMenu = obtenerIdPadre(
                 mapas.menu,
                 fila.menu_sync_id,
-                "menú de la ficha"
+                "menÃº de la ficha"
             );
 
             const id = await insertarBootstrap(
@@ -498,13 +525,13 @@ async function importarSnapshotBootstrap(snapshot) {
             const idFicha = obtenerIdPadre(
                 mapas.ficha,
                 fila.ficha_sync_id,
-                "ficha de la relación con etiqueta"
+                "ficha de la relaciÃ³n con etiqueta"
             );
 
             const idEtiqueta = obtenerIdPadre(
                 mapas.etiqueta,
                 fila.etiqueta_sync_id,
-                "etiqueta de la relación"
+                "etiqueta de la relaciÃ³n"
             );
 
             await insertarBootstrap(
@@ -527,13 +554,13 @@ async function importarSnapshotBootstrap(snapshot) {
             const idOrigen = obtenerIdPadre(
                 mapas.ficha,
                 fila.ficha_origen_sync_id,
-                "ficha de origen de la relación"
+                "ficha de origen de la relaciÃ³n"
             );
 
             const idDestino = obtenerIdPadre(
                 mapas.ficha,
                 fila.ficha_destino_sync_id,
-                "ficha de destino de la relación"
+                "ficha de destino de la relaciÃ³n"
             );
 
             await insertarBootstrap(
@@ -670,7 +697,7 @@ async function completarBootstrapInicial() {
     if (!respuesta.ok) {
         const detalle = await respuesta.text();
         throw new Error(
-            `El servidor rechazó el bootstrap (HTTP ${respuesta.status}): ${detalle.slice(0, 500)}`
+            `El servidor rechazÃ³ el bootstrap (HTTP ${respuesta.status}): ${detalle.slice(0, 500)}`
         );
     }
 
@@ -680,7 +707,7 @@ async function completarBootstrapInicial() {
     const archivosNuevos = [];
 
     try {
-        // Se preparan primero las imágenes de configuración y plantillas.
+        // Se preparan primero las imÃ¡genes de configuraciÃ³n y plantillas.
         await prepararManifiestosBootstrap(
             snapshot,
             url,
@@ -688,7 +715,7 @@ async function completarBootstrapInicial() {
             archivosNuevos
         );
 
-        // Se descargan los archivos multimedia que todavía no fueron borrados.
+        // Se descargan los archivos multimedia que todavÃ­a no fueron borrados.
         const multimedia = snapshot.entidades.multimedia;
 
         for (let i = 0; i < multimedia.length; i++) {
@@ -733,14 +760,14 @@ function obtenerPayload(evento) {
 function obtenerRutaStaging(evento) {
     if (!UUID_RE.test(String(evento.sync_id || "")) ||
         !Number.isSafeInteger(Number(evento.version_resultado)) || Number(evento.version_resultado) < 1) {
-        throw new Error("La identidad o versión del archivo pendiente no es válida.");
+        throw new Error("La identidad o versiÃ³n del archivo pendiente no es vÃ¡lida.");
     }
     const payload = obtenerPayload(evento);
     const extension = path.extname(String(payload.storage_key || ""));
-    if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) throw new Error("La extensión del archivo pendiente no es válida.");
+    if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) throw new Error("La extensiÃ³n del archivo pendiente no es vÃ¡lida.");
     const raiz = obtenerRutaArchivosPendientes();
     const ruta = path.resolve(raiz, evento.sync_id, `v${evento.version_resultado}${extension}`);
-    if (!ruta.startsWith(raiz + path.sep)) throw new Error("La ruta de staging multimedia no es válida.");
+    if (!ruta.startsWith(raiz + path.sep)) throw new Error("La ruta de staging multimedia no es vÃ¡lida.");
     return ruta;
 }
 
@@ -751,7 +778,7 @@ async function obtenerBytesPendientes(evento, ruta, payload) {
         if (error.code !== "ENOENT") throw error;
     }
 
-    // Compatibilidad con eventos creados antes del staging por versión:
+    // Compatibilidad con eventos creados antes del staging por versiÃ³n:
     // se recupera el archivo actual solo si su checksum coincide exactamente.
     const filas = await all("SELECT ruta_archivo FROM multimedia WHERE sync_id = ?", [evento.sync_id]);
     const rutaLocal = String(filas[0]?.ruta_archivo || "");
@@ -766,7 +793,7 @@ async function obtenerBytesPendientes(evento, ruta, payload) {
     const contenido = await fs.promises.readFile(absoluta);
     const checksum = createHash("sha256").update(contenido).digest("hex");
     if (checksum !== payload.checksum_sha256) {
-        throw new Error("El archivo local cambió y ya no coincide con el evento multimedia pendiente.");
+        throw new Error("El archivo local cambiÃ³ y ya no coincide con el evento multimedia pendiente.");
     }
     await fs.promises.mkdir(path.dirname(ruta), { recursive: true });
     await fs.promises.writeFile(ruta, contenido);
@@ -822,12 +849,12 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
         !Number.isSafeInteger(Number(evento.version_resultado)) ||
         Number(evento.version_resultado) < 1
     ) {
-        throw new Error("La identidad o versión del archivo remoto no es válida.");
+        throw new Error("La identidad o versiÃ³n del archivo remoto no es vÃ¡lida.");
     }
 
     const payload = obtenerPayload(evento);
 
-    // Consultar primero el archivo que ya existe en la instalación local.
+    // Consultar primero el archivo que ya existe en la instalaciÃ³n local.
     const registros = await all(
         `SELECT ruta_archivo, storage_key, checksum_sha256
          FROM multimedia
@@ -861,7 +888,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
     const checksumRemoto = String(payload.checksum_sha256 || "").toLowerCase();
 
     if (!/^[a-f0-9]{64}$/.test(checksumRemoto)) {
-        throw new Error("El checksum del archivo remoto no es válido.");
+        throw new Error("El checksum del archivo remoto no es vÃ¡lido.");
     }
 
     if (actual && actual.ruta_archivo) {
@@ -906,7 +933,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
         }
     }
 
-    // Si el archivo no existe o su contenido cambió,
+    // Si el archivo no existe o su contenido cambiÃ³,
     // descargarlo y validar su integridad.
     const endpoint = url.replace(/\/exchange\/?$/i, "/media/download") +
         "?key=" + encodeURIComponent(payload.storage_key || "");
@@ -922,7 +949,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
         throw new Error(
             `No se pudo descargar multimedia (HTTP ${respuesta.status}). ` +
             `Evento: ${evento.evento_id}. ` +
-            `Storage key: ${payload.storage_key || "(vacía)"}.`
+            `Storage key: ${payload.storage_key || "(vacÃ­a)"}.`
         );
     }
 
@@ -942,7 +969,7 @@ async function prepararMultimediaEntrante(evento, url, secreto, archivosNuevos =
     const extension = path.extname(String(payload.storage_key || ""));
 
     if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) {
-        throw new Error("La extensión multimedia recibida no es válida.");
+        throw new Error("La extensiÃ³n multimedia recibida no es vÃ¡lida.");
     }
 
     const raizProyecto = RAIZ_DATOS;
@@ -1096,7 +1123,7 @@ async function limpiarDescargasNoAplicadas(archivos, idsNoAplicados) {
     }
 }
 
-// Solo recolecta archivos generados por el cliente de sincronización
+// Solo recolecta archivos generados por el cliente de sincronizaciÃ³n
 // (UUID-vN.ext). Nunca toca URLs, rutas heredadas ni archivos subidos manualmente.
 async function limpiarMultimediaHuerfana() {
     const raizProyecto = RAIZ_DATOS;
@@ -1150,13 +1177,19 @@ async function aplicarEventosEntrantes(eventos, cursor) {
 }
 
 const MIME_IMAGENES = Object.freeze({
+    ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
-    ".png": "image/png",
     ".webp": "image/webp",
     ".gif": "image/gif",
-    ".bmp": "image/bmp",
-    ".avif": "image/avif"
+    ".svg": "image/svg+xml",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".pdf": "application/pdf"
 });
 
 async function prepararImagenFichaSaliente(evento, url, secreto) {
@@ -1169,17 +1202,17 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
 
     if (!imagen) return evento;
 
-    // Las imágenes que ya tienen URL pública no necesitan transferirse.
+    // Las imÃ¡genes que ya tienen URL pÃºblica no necesitan transferirse.
     if (/^https?:\/\//i.test(imagen)) {
         let urlImagen;
         try {
             urlImagen = new URL(imagen);
         } catch {
-            throw new Error("La URL de imagen de la ficha no es válida.");
+            throw new Error("La URL de imagen de la ficha no es vÃ¡lida.");
         }
 
         if (!["http:", "https:"].includes(urlImagen.protocol)) {
-            throw new Error("El protocolo de la imagen de la ficha no es válido.");
+            throw new Error("El protocolo de la imagen de la ficha no es vÃ¡lido.");
         }
 
         return evento;
@@ -1193,7 +1226,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
     const rutaNormalizada = imagen.replace(/\\/g, "/");
     const segmentos = rutaNormalizada.split("/");
 
-    // Solo se permiten las carpetas conocidas de imágenes de fichas.
+    // Solo se permiten las carpetas conocidas de imÃ¡genes de fichas.
     const carpetasPermitidas = [
         ["imagenes", "fichas"],
         ["imagenes", "importadas-supabase", "migracion", "fichas"]
@@ -1211,7 +1244,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         )
     ) {
         throw new Error(
-            `No se puede transferir automáticamente esta ruta de imagen: ${imagen}`
+            `No se puede transferir automÃ¡ticamente esta ruta de imagen: ${imagen}`
         );
     }
 
@@ -1231,8 +1264,8 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         throw new Error("La ruta de imagen intenta salir de una carpeta permitida.");
     }
 
-    // Verificar también las ubicaciones reales para impedir escapes
-    // mediante enlaces simbólicos.
+    // Verificar tambiÃ©n las ubicaciones reales para impedir escapes
+    // mediante enlaces simbÃ³licos.
     const carpetaReal = await fs.promises.realpath(carpetaFichas);
     const archivoReal = await fs.promises.realpath(rutaAbsoluta);
     const relativaReal = path.relative(carpetaReal, archivoReal);
@@ -1243,7 +1276,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         relativaReal.startsWith(".." + path.sep) ||
         path.isAbsolute(relativaReal)
     ) {
-        throw new Error("La imagen no pertenece físicamente a la carpeta permitida.");
+        throw new Error("La imagen no pertenece fÃ­sicamente a la carpeta permitida.");
     }
 
 
@@ -1252,7 +1285,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         !Number.isSafeInteger(Number(evento.version_resultado)) ||
         Number(evento.version_resultado) < 1
     ) {
-        throw new Error("La identidad o versión de la ficha no es válida para transferir su imagen.");
+        throw new Error("La identidad o versiÃ³n de la ficha no es vÃ¡lida para transferir su imagen.");
     }
 
     const extension = path.posix.extname(rutaNormalizada).toLowerCase();
@@ -1260,7 +1293,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
 
     if (!mimeType) {
         throw new Error(
-            `Formato de imagen no admitido para sincronización: ${extension || "(sin extensión)"}`
+            `Formato de imagen no admitido para sincronizaciÃ³n: ${extension || "(sin extensiÃ³n)"}`
         );
     }
     const informacion = await fs.promises.stat(archivoReal);
@@ -1272,7 +1305,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
     const contenido = await fs.promises.readFile(archivoReal);
     const checksum = createHash("sha256").update(contenido).digest("hex");
 
-    // Clave determinista: un archivo diferente por ficha y versión.
+    // Clave determinista: un archivo diferente por ficha y versiÃ³n.
     const storageKey =
         `fichas/${evento.sync_id}/v${evento.version_resultado}${extension}`;
     const formulario = new FormData();
@@ -1306,7 +1339,7 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
         typeof resultado.public_url !== "string" ||
         !/^https?:\/\//i.test(resultado.public_url)
     ) {
-        throw new Error("El servidor no devolvió una URL pública válida para la imagen.");
+        throw new Error("El servidor no devolviÃ³ una URL pÃºblica vÃ¡lida para la imagen.");
     }
 
     return {
@@ -1318,8 +1351,161 @@ async function prepararImagenFichaSaliente(evento, url, secreto) {
     };
 }
 
+
+async function prepararImagenMenuSaliente(evento, url, secreto) {
+    if (evento.entidad !== "menu" || evento.operacion === "DELETE") {
+        return evento;
+    }
+
+    const payload = obtenerPayload(evento);
+    const imagen = String(payload.imagen || "").trim();
+
+    if (!imagen) return evento;
+
+    // Las imÃ¡genes pÃºblicas ya estÃ¡n disponibles remotamente.
+    if (/^https?:\/\//i.test(imagen)) {
+        let urlImagen;
+
+        try {
+            urlImagen = new URL(imagen);
+        } catch {
+            throw new Error("La URL de imagen del menÃº no es vÃ¡lida.");
+        }
+
+        if (!["http:", "https:"].includes(urlImagen.protocol)) {
+            throw new Error("El protocolo de la imagen del menÃº no es vÃ¡lido.");
+        }
+
+        return evento;
+    }
+
+    if (/^[a-z][a-z0-9+.-]*:/i.test(imagen) || imagen.startsWith("/")) {
+        throw new Error("La imagen del menÃº tiene una ruta absoluta no permitida.");
+    }
+
+    const rutaNormalizada = imagen.replace(/\\/g, "/");
+    const segmentos = rutaNormalizada.split("/");
+
+    if (
+        segmentos.length < 3 ||
+        segmentos[0] !== "imagenes" ||
+        segmentos[1] !== "menus" ||
+        segmentos.some(segmento =>
+            !segmento || segmento === "." || segmento === ".."
+        )
+    ) {
+        throw new Error(
+            `No se puede transferir automÃ¡ticamente esta ruta de imagen de menÃº: ${imagen}`
+        );
+    }
+
+    const carpetaMenus = path.resolve(RAIZ_DATOS, "imagenes", "menus");
+    const rutaAbsoluta = path.resolve(RAIZ_DATOS, ...segmentos);
+    const relativa = path.relative(carpetaMenus, rutaAbsoluta);
+
+    if (
+        !relativa ||
+        relativa === ".." ||
+        relativa.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativa)
+    ) {
+        throw new Error("La ruta de imagen intenta salir de la carpeta de menÃºs.");
+    }
+
+    const carpetaReal = await fs.promises.realpath(carpetaMenus);
+    const archivoReal = await fs.promises.realpath(rutaAbsoluta);
+    const relativaReal = path.relative(carpetaReal, archivoReal);
+
+    if (
+        !relativaReal ||
+        relativaReal === ".." ||
+        relativaReal.startsWith(".." + path.sep) ||
+        path.isAbsolute(relativaReal)
+    ) {
+        throw new Error("La imagen no pertenece fÃ­sicamente a la carpeta de menÃºs.");
+    }
+
+    if (
+        !UUID_RE.test(String(evento.sync_id || "")) ||
+        !Number.isSafeInteger(Number(evento.version_resultado)) ||
+        Number(evento.version_resultado) < 1
+    ) {
+        throw new Error("La identidad o versiÃ³n del menÃº no es vÃ¡lida.");
+    }
+
+    const extension = path.posix.extname(rutaNormalizada).toLowerCase();
+    const mimeType = MIME_IMAGENES[extension];
+
+    if (!mimeType) {
+        throw new Error(
+            `Formato de imagen no admitido para sincronizaciÃ³n: ${extension || "(sin extensiÃ³n)"}`
+        );
+    }
+
+    const informacion = await fs.promises.stat(archivoReal);
+
+    if (!informacion.isFile()) {
+        throw new Error("La ruta de imagen no corresponde a un archivo.");
+    }
+
+    const contenido = await fs.promises.readFile(archivoReal);
+    const checksum = createHash("sha256").update(contenido).digest("hex");
+
+    const storageKey =
+        `multimedia/menus/${evento.sync_id}/v${evento.version_resultado}${extension}`;
+
+    const formulario = new FormData();
+    formulario.append("storage_key", storageKey);
+    formulario.append("checksum_sha256", checksum);
+    formulario.append("mime_type", mimeType);
+    formulario.append(
+        "file",
+        new Blob([contenido], { type: mimeType }),
+        path.posix.basename(rutaNormalizada)
+    );
+
+    const endpoint = url.replace(/\/exchange\/?$/i, "/media/upload");
+
+    const respuesta = await fetch(endpoint, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secreto}` },
+        body: formulario,
+        signal: typeof AbortSignal?.timeout === "function"
+            ? AbortSignal.timeout(60000)
+            : undefined
+    });
+
+    if (!respuesta.ok) {
+        throw new Error(
+            `No se pudo transferir la imagen del menÃº (HTTP ${respuesta.status}).`
+        );
+    }
+
+    const resultado = await respuesta.json();
+
+    if (
+        resultado.storage_key !== storageKey ||
+        resultado.checksum_sha256 !== checksum ||
+        typeof resultado.public_url !== "string" ||
+        !/^https?:\/\//i.test(resultado.public_url)
+    ) {
+        throw new Error(
+            "La respuesta del servidor no confirma la identidad, integridad y URL de la imagen del menÃº."
+        );
+    }
+
+    return {
+        ...evento,
+        payload_json: {
+            ...payload,
+            imagen: resultado.public_url
+        }
+    };
+}
+
+
 async function sincronizarUnaVez() {
-    if (!esModoLocal) throw new Error("El cliente de sincronización solo se ejecuta desde SQLite local.");
+    if (!esModoLocal) throw new Error("El cliente de sincronizaciÃ³n solo se ejecuta desde SQLite local.");
     if (await bootstrapPendiente()) {
         return { estado: "bootstrap_pendiente" };
     }
@@ -1380,6 +1566,12 @@ async function sincronizarUnaVez() {
                 secreto
             );
 
+            eventoPreparado = await prepararImagenMenuSaliente(
+                eventoPreparado,
+                url,
+                secreto
+            );
+
             eventosParaEnviar.push(eventoPreparado);
 
         } catch (error) {
@@ -1388,7 +1580,7 @@ async function sincronizarUnaVez() {
 
 
             console.warn(
-                `[Sincronización] Se conserva pendiente el evento ${evento.evento_id}: ${error.message}`
+                `[SincronizaciÃ³n] Se conserva pendiente el evento ${evento.evento_id}: ${error.message}`
             );
         }
     }
@@ -1411,7 +1603,7 @@ async function sincronizarUnaVez() {
         const detalle = await respuesta.text();
 
         throw new Error(
-            `El servidor de sincronización respondió HTTP ${respuesta.status}: ${detalle.slice(0, 500)}`
+            `El servidor de sincronizaciÃ³n respondiÃ³ HTTP ${respuesta.status}: ${detalle.slice(0, 500)}`
         );
     }
     const datos = await respuesta.json();
@@ -1419,7 +1611,7 @@ async function sincronizarUnaVez() {
         !Array.isArray(datos.events) ||
         !Number.isSafeInteger(Number(datos.next_cursor)) ||
         Number(datos.next_cursor) < cursor) {
-        throw new Error("La respuesta del servidor de sincronización está incompleta.");
+        throw new Error("La respuesta del servidor de sincronizaciÃ³n estÃ¡ incompleta.");
     }
 
     const idsPendientes = new Set(eventosParaEnviar.map((evento) => evento.evento_id));
@@ -1429,7 +1621,7 @@ async function sincronizarUnaVez() {
         datos.acknowledged.some((id) => typeof id !== "string" || !idsPendientes.has(id)) ||
         idsConfirmados.size !== datos.acknowledged.length
     ) {
-        throw new Error("El servidor confirmó eventos que no corresponden al lote enviado.");
+        throw new Error("El servidor confirmÃ³ eventos que no corresponden al lote enviado.");
     }
 
     await persistirConflictosRemotos(datos.rejected || [], eventosParaEnviar);
@@ -1475,7 +1667,7 @@ async function sincronizarUnaVez() {
     await limpiarDescargasNoAplicadas(archivosNuevos, idsEnConflicto);
     const multimediaHuerfanaEliminada = await limpiarMultimediaHuerfana();
 
-    // La visita pública se sirve desde memoria. Al recibir altas, ediciones o
+    // La visita pÃºblica se sirve desde memoria. Al recibir altas, ediciones o
     // borrados remotos se actualiza antes del siguiente pedido del visitante.
     if (eventosEntrantes.length) {
         await require("../cachePublica").actualizarCachePublica([
@@ -1541,7 +1733,7 @@ async function sincronizarBajasUsuariosRemotas() {
             typeof uid !== "string" || !UUID_RE.test(uid)
         )
     ) {
-        throw new Error("La respuesta de bajas remotas no tiene un formato válido.");
+        throw new Error("La respuesta de bajas remotas no tiene un formato vÃ¡lido.");
     }
 
     let eliminados = 0;
@@ -1591,7 +1783,7 @@ async function sincronizarUsuariosRemotos() {
     const resultado = await respuesta.json();
 
     if (!Array.isArray(resultado.usuarios)) {
-        throw new Error("La respuesta de usuarios remotos no tiene un formato válido.");
+        throw new Error("La respuesta de usuarios remotos no tiene un formato vÃ¡lido.");
     }
 
     let creados = 0;
@@ -1613,7 +1805,7 @@ async function sincronizarUsuariosRemotos() {
                 !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
                 !["admin", "editor", "consulta"].includes(rol)
             ) {
-                console.warn("[sync usuarios] Perfil remoto inválido; se omite.");
+                console.warn("[sync usuarios] Perfil remoto invÃ¡lido; se omite.");
                 conflictos++;
                 continue;
             }
@@ -1630,20 +1822,20 @@ async function sincronizarUsuariosRemotos() {
                 continue;
             }
 
-            // No vincular automáticamente cuentas por coincidencia de email.
+            // No vincular automÃ¡ticamente cuentas por coincidencia de email.
             const usuarioPorEmail = await Usuario.obtenerPorEmail(email);
 
             if (usuarioPorEmail) {
                 console.warn(
-                    "[sync usuarios] Conflicto de email; no se vincula automáticamente:",
+                    "[sync usuarios] Conflicto de email; no se vincula automÃ¡ticamente:",
                     email
                 );
                 conflictos++;
                 continue;
             }
 
-            // Se crea únicamente el perfil local.
-            // Nunca se copia una contraseña ni un hash remoto.
+            // Se crea Ãºnicamente el perfil local.
+            // Nunca se copia una contraseÃ±a ni un hash remoto.
             await Usuario.crearUsuario({
                 supabase_uid: uid,
                 nombre,
@@ -1682,7 +1874,7 @@ async function ejecutarCiclo() {
 
                 if (resultadoBootstrap.estado !== "completado") {
                     console.log(
-                        "[bootstrap] Se pospone la sincronización:",
+                        "[bootstrap] Se pospone la sincronizaciÃ³n:",
                         resultadoBootstrap.estado
                     );
                     return;
@@ -1697,12 +1889,12 @@ async function ejecutarCiclo() {
             }
 
             if (!await estaPreparado(Object.keys(ENTIDADES))) {
-            console.warn("[sync] Esquema pendiente. Se pospone la sincronización.");
+            console.warn("[sync] Esquema pendiente. Se pospone la sincronizaciÃ³n.");
             return;
         }
         let hayUsuariosPendientes = false;
 
-        // 1. Primero se envían los cambios locales de usuarios.
+        // 1. Primero se envÃ­an los cambios locales de usuarios.
         try {
             const usuarios = await procesarColaUsuarios();
 
@@ -1729,7 +1921,7 @@ async function ejecutarCiclo() {
             );
         }
 
-        // 2. Se mantiene la sincronización general de contenidos.
+        // 2. Se mantiene la sincronizaciÃ³n general de contenidos.
         const resultado = await sincronizarUnaVez();
 
         if (
@@ -1752,7 +1944,7 @@ async function ejecutarCiclo() {
                 );
             }
 
-            // Después se reciben los perfiles remotos que siguen vigentes.
+            // DespuÃ©s se reciben los perfiles remotos que siguen vigentes.
             const usuarios = await sincronizarUsuariosRemotos();
 
             if (
@@ -1767,13 +1959,13 @@ async function ejecutarCiclo() {
             }
         } else {
             console.log(
-                "[sync usuarios] Se omite la recepción porque hay cambios locales pendientes."
+                "[sync usuarios] Se omite la recepciÃ³n porque hay cambios locales pendientes."
             );
         }
 
     } catch (error) {
         console.warn(
-            "[sync] Se reintentará cuando el servidor vuelva a estar disponible:",
+            "[sync] Se reintentarÃ¡ cuando el servidor vuelva a estar disponible:",
             error.message
         );
     } finally {
@@ -1866,7 +2058,7 @@ async function procesarColaUsuarios() {
                 try {
                     datos = JSON.parse(pendiente.datos || "{}");
                 } catch {
-                    throw new Error("Los datos de actualización en cola no son válidos.");
+                    throw new Error("Los datos de actualizaciÃ³n en cola no son vÃ¡lidos.");
                 }
             }
 
@@ -1884,7 +2076,7 @@ async function procesarColaUsuarios() {
             });
 
             if (!respuesta.ok) {
-                throw new Error(`El servidor remoto respondió HTTP ${respuesta.status}.`);
+                throw new Error(`El servidor remoto respondiÃ³ HTTP ${respuesta.status}.`);
             }
 
             await ejecutarSQL(
@@ -1897,9 +2089,9 @@ async function procesarColaUsuarios() {
                 `UPDATE cola_sync_usuarios
                  SET intentos = intentos + 1, ultimo_error = ?
                  WHERE id = ?`,
-                [String(error.message || "Error de sincronización").slice(0, 500), pendiente.id]
+                [String(error.message || "Error de sincronizaciÃ³n").slice(0, 500), pendiente.id]
             );
-            // Se conserva este elemento y los posteriores; se reintenta en el próximo ciclo.
+            // Se conserva este elemento y los posteriores; se reintenta en el prÃ³ximo ciclo.
             break;
         }
     }
@@ -1922,14 +2114,14 @@ async function subirImagenConfiguracionPendiente(evento, url, secreto) {
         /^[a-f0-9]{64}$/i.test(String(payload.checksum_sha256 || ""));
 
     if (!manifiestoValido) {
-        throw new Error("El manifiesto de imagen pendiente no es válido.");
+        throw new Error("El manifiesto de imagen pendiente no es vÃ¡lido.");
     }
 
     if (
         evento.entidad === "configuracion" &&
         payload.clave !== "apariencia_explorador_personalizada"
     ) {
-        throw new Error("El manifiesto de imagen de configuración pendiente no es válido.");
+        throw new Error("El manifiesto de imagen de configuraciÃ³n pendiente no es vÃ¡lido.");
     }
 
     if (evento.entidad === "plantilla") {
@@ -1938,7 +2130,7 @@ async function subirImagenConfiguracionPendiente(evento, url, secreto) {
         try {
             plantilla = JSON.parse(payload.plantilla_json);
         } catch {
-            throw new Error("El JSON de la plantilla pendiente no es válido.");
+            throw new Error("El JSON de la plantilla pendiente no es vÃ¡lido.");
         }
 
         if (
@@ -1967,7 +2159,7 @@ async function subirImagenConfiguracionPendiente(evento, url, secreto) {
     const mimeType = MIME_IMAGENES[path.extname(ruta).toLowerCase()];
 
     if (!mimeType || mimeType !== payload.mime_type) {
-        throw new Error("El formato de la imagen pendiente no es válido.");
+        throw new Error("El formato de la imagen pendiente no es vÃ¡lido.");
     }
 
     const formulario = new FormData();
@@ -2024,14 +2216,14 @@ async function prepararImagenConfiguracionEntrante(
         !Number.isSafeInteger(Number(evento.version_resultado)) ||
         Number(evento.version_resultado) < 1
     ) {
-        throw new Error("El manifiesto de imagen recibido no es válido.");
+        throw new Error("El manifiesto de imagen recibido no es vÃ¡lido.");
     }
 
     if (
         evento.entidad === "configuracion" &&
         payload.clave !== "apariencia_explorador_personalizada"
     ) {
-        throw new Error("El manifiesto de imagen de configuración recibida no es válido.");
+        throw new Error("El manifiesto de imagen de configuraciÃ³n recibida no es vÃ¡lido.");
     }
 
     const extension = path.extname(payload.storage_key).toLowerCase();
@@ -2042,7 +2234,7 @@ async function prepararImagenConfiguracionEntrante(
         !mimeType ||
         mimeType !== payload.mime_type
     ) {
-        throw new Error("El formato de la imagen recibida no está permitido.");
+        throw new Error("El formato de la imagen recibida no estÃ¡ permitido.");
     }
 
     const endpoint = url.replace(/\/exchange\/?$/i, "/media/download") +
@@ -2078,11 +2270,11 @@ async function prepararImagenConfiguracionEntrante(
             rutaImagen = objeto?.ventana?.fondoImagen;
         }
     } catch {
-        throw new Error("El JSON recibido no es válido.");
+        throw new Error("El JSON recibido no es vÃ¡lido.");
     }
 
     if (!objeto || typeof objeto !== "object" || Array.isArray(objeto)) {
-        throw new Error("El contenido JSON recibido no tiene un formato válido.");
+        throw new Error("El contenido JSON recibido no tiene un formato vÃ¡lido.");
     }
 
     if (
@@ -2093,7 +2285,7 @@ async function prepararImagenConfiguracionEntrante(
             Array.isArray(objeto.ventana)
         )
     ) {
-        throw new Error("La plantilla recibida no contiene una ventana válida.");
+        throw new Error("La plantilla recibida no contiene una ventana vÃ¡lida.");
     }
 
     const rutaNormalizada = typeof rutaImagen === "string"
@@ -2117,7 +2309,13 @@ async function prepararImagenConfiguracionEntrante(
     );
 
     if (!coincideRutaLocal && !coincideRutaRemota) {
-        throw new Error("La ruta de imagen recibida no coincide con el manifiesto.");
+        throw new Error(
+            `La ruta de imagen no coincide. ` +
+            `Entidad: ${evento.entidad}; ` +
+            `sync_id: ${evento.sync_id}; ` +
+            `ruta: ${rutaNormalizada}; ` +
+            `storage_key: ${payload.storage_key}`
+        );
     }
 
     const raizProyecto = RAIZ_DATOS;
@@ -2240,7 +2438,7 @@ module.exports = {
     sincronizarBajasUsuariosRemotas,
     completarBootstrapInicial,
 
-    // Reutilizadas por la sincronización inicial.
+    // Reutilizadas por la sincronizaciÃ³n inicial.
     prepararMultimediaEntrante,
     prepararImagenConfiguracionEntrante
 };

@@ -52,7 +52,6 @@
       "!.gitignore",
       "!database/**",
       "!backups-local/**",
-      "!imagenes/**",
       "!test/**",
       "!docs/**",
       "!scripts/**",

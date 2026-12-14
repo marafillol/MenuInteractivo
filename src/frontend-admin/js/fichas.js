@@ -814,7 +814,7 @@ async function cargarFichas() {
                             src="${obtenerRutaImagenFicha(ficha.imagen)}"
                             loading="lazy"
                             decoding="async"
-                            onerror="this.onerror=null;this.src='/img/no-image.png'"
+                            onerror="this.onerror=null;this.src='/imagenes/default.png'"
                         />
                     </div>
 

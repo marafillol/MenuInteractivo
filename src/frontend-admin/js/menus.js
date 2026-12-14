@@ -177,7 +177,7 @@ async function cargarMenus() {
                     <div class="menu-imagen">
                         <img
                             src="${obtenerRutaImagenMenu(menu.imagen)}"
-                            onerror="this.onerror=null;this.src='/img/no-image.png'"
+                            onerror="this.onerror=null;this.src='/imagenes/default.png'"
                         />
                     </div>
 
