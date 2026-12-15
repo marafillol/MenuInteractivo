@@ -4,8 +4,8 @@
 //
 // Obtiene las fichas visibles asociadas a una etiqueta.
 //
-
-static obtenerPorEtiqueta(idEtiqueta){
+const db = require("../../database");
+const obtenerPorEtiqueta = (idEtiqueta) => {
 
     return new Promise((resolve,reject)=>{
 
@@ -43,10 +43,13 @@ static obtenerPorEtiqueta(idEtiqueta){
                 fe.id_etiqueta = ?
 
                 AND e.activo = 1
+                AND e.sync_deleted_at IS NULL
 
                 AND f.visible = 1
+                AND f.sync_deleted_at IS NULL
 
                 AND m.visible = 1
+                AND m.sync_deleted_at IS NULL
 
             ORDER BY f.titulo
             `,
@@ -69,3 +72,7 @@ static obtenerPorEtiqueta(idEtiqueta){
     });
 
 }
+
+module.exports = {
+    obtenerPorEtiqueta
+};

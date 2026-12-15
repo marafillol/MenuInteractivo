@@ -24,6 +24,7 @@ const obtenerMenus = () => {
             LEFT JOIN plantilla
                 ON menu.id_plantilla = plantilla.id_plantilla
             WHERE menu.visible = 1
+              AND menu.sync_deleted_at IS NULL
             ORDER BY menu.nombre
 
             `,

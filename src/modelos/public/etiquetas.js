@@ -21,6 +21,7 @@ const obtenerTodas = () => {
             FROM etiqueta
 
             WHERE activo = 1
+              AND sync_deleted_at IS NULL
 
             ORDER BY nombre
             `,

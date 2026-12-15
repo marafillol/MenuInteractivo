@@ -40,6 +40,7 @@ const obtenerTodas = () => {
                 AND ficha.sync_deleted_at IS NULL
                 AND menu.sync_deleted_at IS NULL
 
+
             ORDER BY ficha.titulo
             `,
 
@@ -354,6 +355,8 @@ const obtenerPorId = (id_ficha) => {
                         WHERE
                             ficha_etiqueta.id_ficha = ficha.id_ficha
                             AND etiqueta.activo = 1
+                            AND etiqueta.sync_deleted_at IS NULL
+                            AND ficha_etiqueta.sync_deleted_at IS NULL
                     ),
                     '[]'::json
                 ) AS etiquetas,
@@ -392,6 +395,9 @@ const obtenerPorId = (id_ficha) => {
                             )
                             AND ficha_rel.visible = 1
                             AND menu_rel.visible = 1
+                            AND ficha_rel.sync_deleted_at IS NULL
+                            AND menu_rel.sync_deleted_at IS NULL
+                            AND relacion_ficha.sync_deleted_at IS NULL
                     ),
                     '[]'::json
                 ) AS relacionadas,
@@ -425,6 +431,8 @@ const obtenerPorId = (id_ficha) => {
                 ficha.id_ficha = ?
                 AND ficha.visible = 1
                 AND menu.visible = 1
+                AND ficha.sync_deleted_at IS NULL
+                AND menu.sync_deleted_at IS NULL
             `,
             [id_ficha],
             (error, fila) => {
@@ -483,6 +491,9 @@ const obtenerRelacionadas = (id_ficha)=>{
 
             AND ficha.visible = 1
             AND menu.visible = 1
+            AND ficha.sync_deleted_at IS NULL
+            AND menu.sync_deleted_at IS NULL
+            AND relacion_ficha.sync_deleted_at IS NULL
 
             ORDER BY ficha.titulo
             `,
@@ -534,6 +545,8 @@ const obtenerEtiquetas = (id_ficha)=>{
                 ficha_etiqueta.id_ficha = ?
 
                 AND etiqueta.activo = 1
+                AND etiqueta.sync_deleted_at IS NULL
+                AND ficha_etiqueta.sync_deleted_at IS NULL
 
             ORDER BY etiqueta.nombre
             `,
@@ -588,6 +601,7 @@ const obtenerMultimedia = (id_ficha)=>{
                 id_ficha = ?
 
                 AND activo = 1
+                AND sync_deleted_at IS NULL
 
             ORDER BY id_multi
             `,
@@ -640,6 +654,9 @@ const obtenerPorEtiqueta = (id_etiqueta)=>{
                 ficha_etiqueta.id_etiqueta = ?
                 AND ficha.visible = 1
                 AND menu.visible = 1
+                AND ficha.sync_deleted_at IS NULL
+                AND menu.sync_deleted_at IS NULL
+                AND ficha_etiqueta.sync_deleted_at IS NULL
             ORDER BY ficha.titulo
             `,
             [id_etiqueta],
@@ -669,6 +686,10 @@ const obtenerRelacionesEtiquetas = () => {
                 etiqueta.activo = 1
                 AND ficha.visible = 1
                 AND menu.visible = 1
+                AND etiqueta.sync_deleted_at IS NULL
+                AND ficha.sync_deleted_at IS NULL
+                AND menu.sync_deleted_at IS NULL
+                AND ficha_etiqueta.sync_deleted_at IS NULL
             `,
             [],
             (error, filas) => {
