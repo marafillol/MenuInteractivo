@@ -57,6 +57,14 @@ if (!bloqueoInstancia) {
             if (configuracion.SYNC_SHARED_SECRET) {
                 process.env.SYNC_SHARED_SECRET = configuracion.SYNC_SHARED_SECRET.trim();
             }
+
+            if (configuracion.SUPABASE_URL) {
+                process.env.SUPABASE_URL = configuracion.SUPABASE_URL.trim();
+            }
+
+            if (configuracion.SUPABASE_PUBLISHABLE_KEY) {
+                process.env.SUPABASE_PUBLISHABLE_KEY = configuracion.SUPABASE_PUBLISHABLE_KEY.trim();
+            }
         }
 
 
@@ -138,7 +146,7 @@ if (!bloqueoInstancia) {
             {
                 query: {
                     admin: servidorAplicacion.url,
-                    visita: `${servidorAplicacion.url}/visita/`
+                    visita: `${servidorAplicacion.url}/visita/?totem=1`
                 }
             }
         );

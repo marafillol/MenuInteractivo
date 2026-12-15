@@ -5,10 +5,21 @@
 
     const salirPantallaCompleta = async () => {
         toquesSalida = 0;
+
         if (document.fullscreenElement && document.exitFullscreen) {
             await document.exitFullscreen().catch(() => {});
         }
     };
+
+    // Comunicar a Electron cuándo se entra o sale de pantalla completa.
+    document.addEventListener("fullscreenchange", () => {
+        if (window.parent !== window) {
+            window.parent.postMessage(
+                document.fullscreenElement ? "entrar-totem" : "salir-totem",
+                "*"
+            );
+        }
+    });
 
     salidaTotem?.addEventListener("pointerdown", () => {
         const ahora = Date.now();
@@ -41,14 +52,13 @@
         }
     });
 
-    // El acceso directo del tótem usa ?totem=1. Los navegadores solo permiten
-    // entrar a pantalla completa luego de una interacción real del visitante.
+    // El acceso al tótem se activa cada vez que el visitante toca la pantalla.
     if (new URLSearchParams(window.location.search).has("totem")) {
         document.addEventListener("pointerdown", () => {
             if (!document.fullscreenElement) {
                 document.documentElement.requestFullscreen?.().catch(() => {});
             }
-        }, { once: true });
+        });
     }
 
     // 1. Asegurar que exista un .totem-wrapper que envuelva todo el contenido del body

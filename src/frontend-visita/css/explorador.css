@@ -1483,3 +1483,46 @@ body {
 .pantalla-veteranos.apariencia-ventana-personalizada .icono-buscar {
     color: var(--ventana-color-acento);
 }
+
+/* ADAPTACION DE FONDOS Y TEXTOS DEL INDICE Y BUSCADOR */
+
+.pantalla-veteranos.apariencia-ventana-personalizada .titulo-indice-seccion,
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice,
+.pantalla-veteranos.apariencia-ventana-personalizada .campo-busqueda,
+.pantalla-veteranos.apariencia-ventana-personalizada .fila-teclas button,
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-ejecutar-busqueda,
+.pantalla-veteranos.apariencia-ventana-personalizada .cerrar-panel {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-panel) 90%,
+        transparent
+    );
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .titulo-indice-seccion,
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice,
+.pantalla-veteranos.apariencia-ventana-personalizada #buscador,
+.pantalla-veteranos.apariencia-ventana-personalizada .fila-teclas button,
+.pantalla-veteranos.apariencia-ventana-personalizada .boton-ejecutar-busqueda,
+.pantalla-veteranos.apariencia-ventana-personalizada .cerrar-panel {
+    color: var(--ventana-color-texto);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice:hover,
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice.menu-activo,
+.pantalla-veteranos.apariencia-ventana-personalizada .item-indice[aria-current="true"] {
+    background-color: color-mix(
+        in srgb,
+        var(--ventana-color-acento) 18%,
+        var(--ventana-color-panel)
+    );
+    color: var(--ventana-color-texto);
+}
+
+.pantalla-veteranos.apariencia-ventana-personalizada #buscador::placeholder {
+    color: color-mix(
+        in srgb,
+        var(--ventana-color-texto) 65%,
+        transparent
+    );
+}
