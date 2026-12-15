@@ -806,12 +806,11 @@ async function cargarFichasExplorador() {
             } ms desde el comienzo de la carga`
         );
 
+        await cargarAparienciaGeneralExplorador(false);
         mostrarTodasLasFichas();
         renderizarIndice();
         actualizarMensajeCentral();
-        // La apariencia se carga en segundo plano.
-        // Si falla, se conserva el diseño original.
-        cargarAparienciaGeneralExplorador();
+
 
     }
     catch (error) {
@@ -979,7 +978,7 @@ async function actualizarFichasExplorador() {
 // CARGAR APARIENCIA DEL MENÚ GENERAL
 // =======================================================
 
-async function cargarAparienciaGeneralExplorador() {
+async function cargarAparienciaGeneralExplorador(actualizarVista = true) {
     try {
         const respuesta = await fetch(
             "/api/public/configuracion/apariencia-general",
@@ -1027,8 +1026,8 @@ async function cargarAparienciaGeneralExplorador() {
                 : APARIENCIA_GENERAL_PREDETERMINADA.columnas
         };
 
-        // Si seguimos en TODOS, actualizar las tarjetas visibles.
-        if (menuActivoExplorador === null) {
+        // Actualizar las tarjetas solo cuando se solicita.
+        if (actualizarVista && menuActivoExplorador === null) {
             const buscador = document.getElementById("buscador");
             const termino = buscador?.value || "";
 

@@ -418,6 +418,7 @@ const obtenerPorId = (id_ficha) => {
                         WHERE
                             multimedia.id_ficha = ficha.id_ficha
                             AND multimedia.activo = 1
+                            AND multimedia.sync_deleted_at IS NULL
                     ),
                     '[]'::json
                 ) AS multimedia
