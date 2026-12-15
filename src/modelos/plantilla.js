@@ -435,7 +435,10 @@ const eliminarSiNoUtilizada = async (id) => {
         return db.withTransaction(async (consultar) => {
             const consulta = await consultar("SELECT * FROM plantilla WHERE id_plantilla = ?", [id]);
             if (!consulta.rows.length) return { encontrada: false, cantidad: 0 };
-            const conteo = await consultar("SELECT COUNT(*) AS cantidad FROM menu WHERE id_plantilla = ?", [id]);
+            const conteo = await consultar(
+                "SELECT COUNT(*) AS cantidad FROM menu WHERE id_plantilla = ?",
+                [id]
+            );
             const cantidad = Number(conteo.rows[0]?.cantidad || 0);
             if (cantidad > 0) return { encontrada: true, plantilla: consulta.rows[0], cantidad };
             await consultar("DELETE FROM plantilla WHERE id_plantilla = ?", [id]);
@@ -448,7 +451,12 @@ const eliminarSiNoUtilizada = async (id) => {
         const consulta = await consultar("SELECT * FROM plantilla WHERE id_plantilla = ?", [id]);
         const plantilla = consulta.rows[0];
         if (!plantilla || plantilla.sync_deleted_at) return { encontrada: false, cantidad: 0 };
-        const conteo = await consultar("SELECT COUNT(*) AS cantidad FROM menu WHERE id_plantilla = ?", [id]);
+        const conteo = await consultar(`
+            SELECT COUNT(*) AS cantidad
+            FROM menu
+            WHERE id_plantilla = ?
+              AND sync_deleted_at IS NULL
+        `, [id]);
         const cantidad = Number(conteo.rows[0]?.cantidad || 0);
         if (cantidad > 0) return { encontrada: true, plantilla, cantidad };
         if (!plantilla.sync_id) {
