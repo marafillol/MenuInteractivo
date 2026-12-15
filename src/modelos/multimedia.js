@@ -76,6 +76,22 @@ async function obtenerMetadatosArchivo(
     archivoNuevo = true
 ) {
     const ruta = String(datos.ruta_archivo || "");
+    // Si los metadatos están completos, no hace falta volver a subir.
+    if (
+        !archivoNuevo &&
+        anterior.storage_key &&
+        anterior.checksum_sha256 &&
+        anterior.mime_type
+    ) {
+        return {
+            checksum_sha256: anterior.checksum_sha256,
+            mime_type: anterior.mime_type,
+            tamano_bytes: anterior.tamano_bytes ?? null,
+            archivo_cambiado: false,
+            storage_key: anterior.storage_key
+        };
+    }
+
 
     if (!ruta || path.isAbsolute(ruta)) {
         throw new Error(`Ruta multimedia local inválida: ${ruta}`);
@@ -161,21 +177,6 @@ async function obtenerMetadatosArchivo(
         );
     }
 
-    // Si los metadatos están completos, no hace falta volver a subir.
-    if (
-        !archivoNuevo &&
-        anterior.storage_key &&
-        anterior.checksum_sha256 &&
-        anterior.mime_type
-    ) {
-        return {
-            checksum_sha256: anterior.checksum_sha256,
-            mime_type: anterior.mime_type,
-            tamano_bytes: anterior.tamano_bytes ?? null,
-            archivo_cambiado: false,
-            storage_key: anterior.storage_key
-        };
-    }
 
     const contenido = await fs.promises.readFile(archivoReal);
     const checksum = createHash("sha256")
