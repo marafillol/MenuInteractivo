@@ -297,7 +297,20 @@ const crear = async (datos) => {
     return db.withTransaction(async (consultar) => {
         const ficha = await consultar("SELECT sync_id FROM ficha WHERE id_ficha = ?", [datos.id_ficha]);
         const fichaSyncId = ficha.rows[0]?.sync_id;
-        const metadatos = await obtenerMetadatosArchivo(datos, fichaSyncId ? syncId : null, {}, 1);
+        const metadatos = esModoLocal
+            ? await obtenerMetadatosArchivo(
+                datos,
+                fichaSyncId ? syncId : null,
+                {},
+                1
+            )
+            : {
+                checksum_sha256: datos.checksum_sha256,
+                mime_type: datos.mime_type,
+                tamano_bytes: datos.tamano_bytes,
+                storage_key: datos.storage_key,
+                archivo_cambiado: true
+            };
         if (!fichaSyncId) {
             const local = await consultar(`
                 INSERT INTO multimedia (
